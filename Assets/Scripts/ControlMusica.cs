@@ -1,5 +1,4 @@
 using UnityEngine;
-using System.Collections;
 
 public class ControlMusica : MonoBehaviour
 {
@@ -9,21 +8,13 @@ public class ControlMusica : MonoBehaviour
     public AudioClip musicaTension;
     public DetectorAgua detectorAgua;
 
-    [Header("Ajustes de Transición")]
-    [Range(0.2f, 2f)] public float duracionTransicion = 0.8f;
-    private float volumenMaximo = 1f;
-    private Coroutine corrutinaTransicion;
+    private bool tensionActiva = false;
 
     void Start()
     {
         if (fuenteMusica == null)
         {
             fuenteMusica = GetComponent<AudioSource>();
-        }
-
-        if (fuenteMusica != null)
-        {
-            volumenMaximo = fuenteMusica.volume > 0 ? fuenteMusica.volume : 1f;
         }
 
         if (detectorAgua == null)
@@ -34,63 +25,30 @@ public class ControlMusica : MonoBehaviour
                 detectorAgua = jugador.GetComponent<DetectorAgua>();
             }
         }
+    }
 
-        if (detectorAgua != null)
+    void Update()
+    {
+        if (detectorAgua == null || fuenteMusica == null) return;
+
+        if (detectorAgua.estaEnAgua && !tensionActiva)
         {
-            detectorAgua.OnEstadoAguaCambiado += AlCambiarEstadoAgua;
+            CambiarMusica(musicaTension);
+            tensionActiva = true;
         }
-
-        // Reproducir música ambiente por defecto si no está sonando
-        if (fuenteMusica != null && musicaAmbiente != null && !fuenteMusica.isPlaying)
+        else if (!detectorAgua.estaEnAgua && tensionActiva)
         {
-            fuenteMusica.clip = musicaAmbiente;
-            fuenteMusica.loop = true;
-            fuenteMusica.Play();
+            CambiarMusica(musicaAmbiente);
+            tensionActiva = false;
         }
     }
 
-    void OnDestroy()
+    void CambiarMusica(AudioClip nuevaMusica)
     {
-        if (detectorAgua != null)
-        {
-            detectorAgua.OnEstadoAguaCambiado -= AlCambiarEstadoAgua;
-        }
-    }
+        if (nuevaMusica == null) return;
 
-    void AlCambiarEstadoAgua(bool enAgua)
-    {
-        AudioClip proximoClip = enAgua ? musicaTension : musicaAmbiente;
-        if (corrutinaTransicion != null) StopCoroutine(corrutinaTransicion);
-        corrutinaTransicion = StartCoroutine(TransicionSuave(proximoClip));
-    }
-
-    IEnumerator TransicionSuave(AudioClip nuevoClip)
-    {
-        if (fuenteMusica == null || nuevoClip == null || fuenteMusica.clip == nuevoClip) yield break;
-
-        float mitadTiempo = duracionTransicion * 0.5f;
-        float volumenInicial = fuenteMusica.volume;
-
-        // Fade Out
-        float tiempo = 0f;
-        while (tiempo < mitadTiempo)
-        {
-            tiempo += Time.deltaTime;
-            fuenteMusica.volume = Mathf.Lerp(volumenInicial, 0f, tiempo / mitadTiempo);
-            yield return null;
-        }
-
-        fuenteMusica.clip = nuevoClip;
+        fuenteMusica.clip = nuevaMusica;
+        fuenteMusica.loop = true;
         fuenteMusica.Play();
-
-        // Fade In
-        tiempo = 0f;
-        while (tiempo < mitadTiempo)
-        {
-            tiempo += Time.deltaTime;
-            fuenteMusica.volume = Mathf.Lerp(0f, volumenMaximo, tiempo / mitadTiempo);
-            yield return null;
-        }
-        fuenteMusica.volume = volumenMaximo;
     }
 }
