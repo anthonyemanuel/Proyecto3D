@@ -820,7 +820,25 @@ public class MonsterAI : MonoBehaviour
     // Construye el Aura de Pesadilla 3D del monstruo: Luz dinámica, humo sombrío, brasas flotantes y pulsos de energía
     private void CrearAuraPesadilla()
     {
-        rendererMonstruo = GetComponentInChildren<Renderer>();
+        ProceduralBodyRig rigMonstruo = GetComponentInChildren<ProceduralBodyRig>();
+        if (rigMonstruo != null && rigMonstruo.RendererActivo != null)
+        {
+            rendererMonstruo = rigMonstruo.RendererActivo;
+        }
+        else
+        {
+            Renderer[] renderers = GetComponentsInChildren<Renderer>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r != null && r.enabled && !(r is ParticleSystemRenderer))
+                {
+                    rendererMonstruo = r;
+                    break;
+                }
+            }
+        }
+
         if (rendererMonstruo != null && rendererMonstruo.material != null)
         {
             if (rendererMonstruo.material.HasProperty("_BaseColor"))
