@@ -74,8 +74,26 @@ public class TrashItem : MonoBehaviour
 
     private void CrearAuraLuminosa()
     {
-        // Iluminar ligeramente el material de la basura
-        rendBasura = GetComponentInChildren<Renderer>();
+        // Iluminar ligeramente el material de la basura (prefiriendo SkinnedMeshRenderer si usa ProceduralBodyRig)
+        ProceduralBodyRig rigBasura = GetComponentInChildren<ProceduralBodyRig>();
+        if (rigBasura != null && rigBasura.RendererActivo != null)
+        {
+            rendBasura = rigBasura.RendererActivo;
+        }
+        else
+        {
+            Renderer[] renderers = GetComponentsInChildren<Renderer>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r != null && r.enabled && !(r is ParticleSystemRenderer))
+                {
+                    rendBasura = r;
+                    break;
+                }
+            }
+        }
+
         if (rendBasura != null && rendBasura.material != null)
         {
             rendBasura.material.EnableKeyword("_EMISSION");

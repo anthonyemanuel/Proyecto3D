@@ -32,6 +32,7 @@ public class ProceduralBodyAnimator : MonoBehaviour
     private CharacterController charController;
     private Rigidbody rb;
     private MonsterAI monsterAI;
+    private TrashItem trashItem;
     private Transform rootMovimiento;
 
     private Vector3 pelvisBaseLocalPos;
@@ -52,10 +53,12 @@ public class ProceduralBodyAnimator : MonoBehaviour
         charController = GetComponentInParent<CharacterController>();
         rb = GetComponentInParent<Rigidbody>();
         monsterAI = GetComponentInParent<MonsterAI>();
+        trashItem = GetComponentInParent<TrashItem>();
 
         if (charController != null) rootMovimiento = charController.transform;
         else if (navAgent != null) rootMovimiento = navAgent.transform;
         else if (rb != null) rootMovimiento = rb.transform;
+        else if (trashItem != null) rootMovimiento = trashItem.transform;
         else rootMovimiento = transform.parent != null ? transform.parent : transform;
 
         ultimaPosRoot = rootMovimiento.position;
@@ -88,22 +91,23 @@ public class ProceduralBodyAnimator : MonoBehaviour
         if (dt <= 0f) return;
 
         bool enFuriaMonstruo = monsterAI != null && (monsterAI.EstaPersiguiendo || monsterAI.EnSecuenciaAtrapar);
+        bool enMano = trashItem != null && rb != null && rb.isKinematic;
         bool enAire = DetectarEnAire(dt);
 
-        float factorObjetivo = CalcularFactorMovimiento(dt, enFuriaMonstruo);
+        float factorObjetivo = CalcularFactorMovimiento(dt, enFuriaMonstruo, enMano);
         float factorSuave = enAire ? factorObjetivo * 0.25f : factorObjetivo;
         intensidadActual = Mathf.Lerp(intensidadActual, factorSuave * intensidadGlobal, 1f - Mathf.Exp(-10f * dt));
         airBlend = Mathf.Lerp(airBlend, enAire ? 1f : 0f, 1f - Mathf.Exp(-12f * dt));
 
         // Modulación orgánica sutil para que el ritmo nunca sea completamente mecánico
         float microVar = 0.94f + 0.12f * Mathf.PerlinNoise(noiseSeed, Time.time * 0.35f);
-        float escalaFreq = Mathf.Lerp(0.45f, 1.32f, Mathf.Clamp(intensidadActual, 0f, 1.4f));
+        float escalaFreq = Mathf.Lerp(0.45f, 1.32f, Mathf.Clamp(intensidadActual, 0f, 1.4f)) * (enMano ? 1.35f : 1.0f);
         float freqActual = p.frecuenciaCaminata * escalaFreq * microVar;
 
         walkPhase += dt * freqActual;
-        breathPhase += dt * (enFuriaMonstruo ? frecuenciaRespiracion * 1.6f : frecuenciaRespiracion);
+        breathPhase += dt * ((enFuriaMonstruo || enMano) ? frecuenciaRespiracion * 1.6f : frecuenciaRespiracion);
 
-        AplicarAnimacionCuerpo(p, intensidadActual, airBlend, enFuriaMonstruo);
+        AplicarAnimacionCuerpo(p, intensidadActual, airBlend, enFuriaMonstruo, enMano);
     }
 
     private bool DetectarEnAire(float dt)
@@ -124,13 +128,18 @@ public class ProceduralBodyAnimator : MonoBehaviour
         return false;
     }
 
-    private float CalcularFactorMovimiento(float dt, bool enFuriaMonstruo)
+    private float CalcularFactorMovimiento(float dt, bool enFuriaMonstruo, bool enMano)
     {
         Vector3 posActual = rootMovimiento != null ? rootMovimiento.position : transform.position;
         Vector3 delta = posActual - ultimaPosRoot;
         ultimaPosRoot = posActual;
         delta.y = 0f;
         float velXZ = dt > 1e-5f ? delta.magnitude / dt : 0f;
+
+        if (enMano)
+        {
+            return 1.15f; // Pataleo y forcejeo juguetón al ser levantado por el jugador
+        }
 
         if (usarVelocidadRealSiExiste)
         {
@@ -156,14 +165,15 @@ public class ProceduralBodyAnimator : MonoBehaviour
                 Vector3 vel = rb.linearVelocity;
                 vel.y = 0f;
                 float speed = Mathf.Max(vel.magnitude, velXZ);
-                return Mathf.Clamp(speed / Mathf.Max(0.1f, velocidadReferencia), 0f, 1.3f);
+                velocidadSuavizada = Mathf.Lerp(velocidadSuavizada, speed, 1f - Mathf.Exp(-14f * dt));
+                return Mathf.Clamp(velocidadSuavizada / Mathf.Max(0.1f, velocidadReferencia), 0f, 1.35f);
             }
         }
 
         return caminarEnElSitio ? 1.0f : 0.0f;
     }
 
-    private void AplicarAnimacionCuerpo(ProceduralRigProfile p, float walkAmp, float jumpBlend, bool enFuriaMonstruo)
+    private void AplicarAnimacionCuerpo(ProceduralRigProfile p, float walkAmp, float jumpBlend, bool enFuriaMonstruo, bool enMano)
     {
         float groundMask = 1f - jumpBlend;
         float w = walkAmp * groundMask;
@@ -180,12 +190,13 @@ public class ProceduralBodyAnimator : MonoBehaviour
         float meshH = rig.meshBounds.size.y;
         float meshW = rig.meshBounds.size.x;
         float furiaMult = enFuriaMonstruo ? 1.28f : 1.0f;
+        float offsetHandMult = enMano ? 0.45f : 1.0f;
 
         // 1. PELVIS / CUERPO COMPLETO: rebote vertical, vaivén lateral e inclinación de cadera
         if (rig.rigPelvis != null)
         {
-            float bobY = (doubleBob * p.amplitudReboteY * w + breath * 0.0045f + jumpBlend * 0.04f) * meshH;
-            float swayX = sinP * p.amplitudBalanceoX * w * meshW;
+            float bobY = (doubleBob * p.amplitudReboteY * w * offsetHandMult + breath * 0.0045f + jumpBlend * 0.04f) * meshH;
+            float swayX = sinP * p.amplitudBalanceoX * w * offsetHandMult * meshW;
             rig.rigPelvis.localPosition = pelvisBaseLocalPos + new Vector3(swayX, bobY, 0f);
 
             float hipRollZ = cosP * p.inclinacionCadera * w;
