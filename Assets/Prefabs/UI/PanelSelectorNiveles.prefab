@@ -67,7 +67,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.075, g: 0.133, b: 0.165, a: 0.92}
+  m_Color: {r: 0.129, g: 0.11, b: 0.094, a: 0.94}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -144,17 +144,17 @@ MonoBehaviour:
   pressedScale: 0.975
   transitionSpeed: 16
   targetBackground: {fileID: 3123000311552725938}
-  normalBgColor: {r: 0.075, g: 0.133, b: 0.165, a: 0.92}
-  hoverBgColor: {r: 0.11, g: 0.25, b: 0.28, a: 0.98}
+  normalBgColor: {r: 0.125, g: 0.11, b: 0.094, a: 0.94}
+  hoverBgColor: {r: 0.239, g: 0.176, b: 0.118, a: 0.98}
   outlineGraphic: {fileID: 8266350084135661086}
-  normalOutlineColor: {r: 0.17, g: 0.77, b: 0.71, a: 0.28}
-  hoverOutlineColor: {r: 0.36, g: 0.92, b: 0.85, a: 0.92}
+  normalOutlineColor: {r: 0.49, g: 0.384, b: 0.259, a: 0.45}
+  hoverOutlineColor: {r: 0.902, g: 0.737, b: 0.451, a: 0.92}
   accentStripe: {fileID: 5313430791383140355}
-  normalStripeColor: {r: 0.173, g: 0.769, b: 0.71, a: 0.38}
-  hoverStripeColor: {r: 0.361, g: 0.918, b: 0.847, a: 1}
+  normalStripeColor: {r: 0.659, g: 0.427, b: 0.22, a: 0.55}
+  hoverStripeColor: {r: 0.902, g: 0.737, b: 0.451, a: 1}
   labelText: {fileID: 1075805434227046714}
-  normalTextColor: {r: 0.86, g: 0.93, b: 0.94, a: 1}
-  hoverTextColor: {r: 1, g: 1, b: 1, a: 1}
+  normalTextColor: {r: 0.937, g: 0.902, b: 0.835, a: 1}
+  hoverTextColor: {r: 0.98, g: 0.95, b: 0.89, a: 1}
   hoverClip: {fileID: 8300000, guid: 7abd980054bd47f4ca198618635ce23c, type: 3}
   clickClip: {fileID: 8300000, guid: 1d6f09093b0384f4b90072f002429748, type: 3}
   sfxVolume: 0.45
@@ -217,7 +217,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.1, g: 0.25, b: 0.28, a: 0.95}
+  m_Color: {r: 0.18, g: 0.137, b: 0.094, a: 0.95}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -301,15 +301,15 @@ MonoBehaviour:
       m_Calls: []
   m_text: NORMAL
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 04a7b1f744915a149ad5c97483559cd5, type: 2}
+  m_sharedMaterial: {fileID: -1276247199857349840, guid: 04a7b1f744915a149ad5c97483559cd5, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.6, g: 0.72, b: 0.76, a: 1}
+  m_fontColor: {r: 0.659, g: 0.616, b: 0.553, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -435,7 +435,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.051, g: 0.094, b: 0.118, a: 0.96}
+  m_Color: {r: 0.102, g: 0.09, b: 0.078, a: 0.96}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -514,7 +514,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.075, g: 0.133, b: 0.165, a: 0.92}
+  m_Color: {r: 0.125, g: 0.11, b: 0.094, a: 0.94}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -591,17 +591,17 @@ MonoBehaviour:
   pressedScale: 0.975
   transitionSpeed: 16
   targetBackground: {fileID: 8032420484427189710}
-  normalBgColor: {r: 0.075, g: 0.133, b: 0.165, a: 0.92}
-  hoverBgColor: {r: 0.12, g: 0.35, b: 0.35, a: 0.98}
+  normalBgColor: {r: 0.125, g: 0.11, b: 0.094, a: 0.94}
+  hoverBgColor: {r: 0.239, g: 0.176, b: 0.118, a: 0.98}
   outlineGraphic: {fileID: 64566383848556835}
-  normalOutlineColor: {r: 0.17, g: 0.77, b: 0.71, a: 0.35}
-  hoverOutlineColor: {r: 0.36, g: 0.92, b: 0.85, a: 0.95}
+  normalOutlineColor: {r: 0.49, g: 0.384, b: 0.259, a: 0.45}
+  hoverOutlineColor: {r: 0.902, g: 0.737, b: 0.451, a: 0.92}
   accentStripe: {fileID: 0}
-  normalStripeColor: {r: 0.173, g: 0.769, b: 0.71, a: 0.38}
-  hoverStripeColor: {r: 0.361, g: 0.918, b: 0.847, a: 1}
+  normalStripeColor: {r: 0.659, g: 0.427, b: 0.22, a: 0.55}
+  hoverStripeColor: {r: 0.902, g: 0.737, b: 0.451, a: 1}
   labelText: {fileID: 7008070089851294047}
-  normalTextColor: {r: 0.86, g: 0.93, b: 0.94, a: 1}
-  hoverTextColor: {r: 1, g: 1, b: 1, a: 1}
+  normalTextColor: {r: 0.937, g: 0.902, b: 0.835, a: 1}
+  hoverTextColor: {r: 0.98, g: 0.95, b: 0.89, a: 1}
   hoverClip: {fileID: 8300000, guid: 7abd980054bd47f4ca198618635ce23c, type: 3}
   clickClip: {fileID: 8300000, guid: 9dc0ea122779f5e4aac8b32599648e7d, type: 3}
   sfxVolume: 0.45
@@ -663,7 +663,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.17, g: 0.77, b: 0.71, a: 0.45}
+  m_Color: {r: 0.659, g: 0.427, b: 0.22, a: 0.55}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -747,15 +747,15 @@ MonoBehaviour:
       m_Calls: []
   m_text: Selecciona cualquier nivel disponible para iniciar.
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 863d5cc87452264468943d334583b1fb, type: 2}
+  m_sharedMaterial: {fileID: -1031802032439981684, guid: 863d5cc87452264468943d334583b1fb, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.6, g: 0.72, b: 0.76, a: 1}
+  m_fontColor: {r: 0.659, g: 0.616, b: 0.553, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -877,7 +877,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.015, g: 0.032, b: 0.042, a: 0.8}
+  m_Color: {r: 0.047, g: 0.039, b: 0.031, a: 0.8}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -976,15 +976,15 @@ MonoBehaviour:
       m_Calls: []
   m_text: JUGAR
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: e6bb22749736a8b46a0a0df39658bc2d, type: 2}
+  m_sharedMaterial: {fileID: -8929688504411477805, guid: e6bb22749736a8b46a0a0df39658bc2d, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.925, g: 0.961, b: 0.965, a: 1}
+  m_fontColor: {r: 0.937, g: 0.902, b: 0.835, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1113,15 +1113,15 @@ MonoBehaviour:
       m_Calls: []
   m_text: NIVEL 01
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: e6bb22749736a8b46a0a0df39658bc2d, type: 2}
+  m_sharedMaterial: {fileID: -8929688504411477805, guid: e6bb22749736a8b46a0a0df39658bc2d, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.361, g: 0.918, b: 0.847, a: 1}
+  m_fontColor: {r: 0.902, g: 0.737, b: 0.451, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1250,15 +1250,15 @@ MonoBehaviour:
       m_Calls: []
   m_text: Barrio Inundado
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: c7776382fb773a749a7ca748ad60971a, type: 2}
+  m_sharedMaterial: {fileID: 8800879268978521212, guid: c7776382fb773a749a7ca748ad60971a, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.925, g: 0.961, b: 0.965, a: 1}
+  m_fontColor: {r: 0.937, g: 0.902, b: 0.835, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1387,15 +1387,15 @@ MonoBehaviour:
       m_Calls: []
   m_text: VOLVER
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: c7776382fb773a749a7ca748ad60971a, type: 2}
+  m_sharedMaterial: {fileID: 8800879268978521212, guid: c7776382fb773a749a7ca748ad60971a, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.925, g: 0.961, b: 0.965, a: 1}
+  m_fontColor: {r: 0.937, g: 0.902, b: 0.835, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1524,15 +1524,15 @@ MonoBehaviour:
       m_Calls: []
   m_text: "Noche de tormenta \xB7 Clasifica los residuos evitando el agua"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 863d5cc87452264468943d334583b1fb, type: 2}
+  m_sharedMaterial: {fileID: -1031802032439981684, guid: 863d5cc87452264468943d334583b1fb, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.6, g: 0.72, b: 0.76, a: 1}
+  m_fontColor: {r: 0.659, g: 0.616, b: 0.553, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1661,15 +1661,15 @@ MonoBehaviour:
       m_Calls: []
   m_text: "SELECCI\xD3N DE SECTOR  \xB7  CAMBIO DE NIVEL"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 04a7b1f744915a149ad5c97483559cd5, type: 2}
+  m_sharedMaterial: {fileID: -1276247199857349840, guid: 04a7b1f744915a149ad5c97483559cd5, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.361, g: 0.918, b: 0.847, a: 1}
+  m_fontColor: {r: 0.902, g: 0.737, b: 0.451, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1789,7 +1789,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.17, g: 0.77, b: 0.71, a: 0.42}
+  m_Color: {r: 0.549, g: 0.427, b: 0.275, a: 0.58}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -1866,7 +1866,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.12, g: 0.36, b: 0.36, a: 0.95}
+  m_Color: {r: 0.29, g: 0.2, b: 0.118, a: 0.96}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -1941,7 +1941,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.17, g: 0.77, b: 0.71, a: 0.35}
+  m_Color: {r: 0.49, g: 0.384, b: 0.259, a: 0.45}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -2080,7 +2080,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.14, g: 0.16, b: 0.22, a: 0.9}
+  m_Color: {r: 0.169, g: 0.133, b: 0.114, a: 0.92}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -2155,7 +2155,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.36, g: 0.92, b: 0.85, a: 0.45}
+  m_Color: {r: 0.549, g: 0.427, b: 0.275, a: 0.72}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -2230,7 +2230,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.17, g: 0.77, b: 0.71, a: 0.3}
+  m_Color: {r: 0.49, g: 0.384, b: 0.259, a: 0.45}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -2314,15 +2314,15 @@ MonoBehaviour:
       m_Calls: []
   m_text: SELECCIONAR NIVEL
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 7b32a068aa206ed40925cade54b8906f, type: 2}
+  m_sharedMaterial: {fileID: -3426254388580790168, guid: 7b32a068aa206ed40925cade54b8906f, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.925, g: 0.961, b: 0.965, a: 1}
+  m_fontColor: {r: 0.902, g: 0.737, b: 0.451, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:

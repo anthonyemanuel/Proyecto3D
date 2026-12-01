@@ -70,7 +70,7 @@ namespace SneakyRecycling.UI
 
             if (levelHeaderLabel != null)
             {
-                string title = string.IsNullOrEmpty(UILevelFlow.TargetLevelTitle) ? "BARRIO INUNDADO" : UILevelFlow.TargetLevelTitle.ToUpperInvariant();
+                string title = string.IsNullOrEmpty(UILevelFlow.TargetLevelTitle) ? "MUSEO INUNDADO" : UILevelFlow.TargetLevelTitle.ToUpperInvariant();
                 levelHeaderLabel.text = "NIVEL " + UILevelFlow.TargetLevelNumber.ToString("00") + "  ·  " + title;
             }
 

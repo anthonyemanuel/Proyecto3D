@@ -27,7 +27,7 @@ namespace SneakyRecycling.UI
 
         private static readonly string[] StatusMessages =
         {
-            "DESPERTANDO LA BRUMA DEL BARRIO...",
+            "DESPERTANDO LA BRUMA DEL MUSEO...",
             "CALIBRANDO SENSORES DE AGUA...",
             "LOCALIZANDO PUNTOS DE RECICLAJE...",
             "PREPARANDO MENÚ PRINCIPAL..."
