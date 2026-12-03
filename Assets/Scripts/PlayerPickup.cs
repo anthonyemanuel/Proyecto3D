@@ -99,18 +99,30 @@ public class PlayerPickup : MonoBehaviour
         // 1. La sacamos de la mano
         basuraEnMano.transform.SetParent(null);
 
-        // 2. La ponemos un poco delante del jugador
+        // 2. La ponemos un poco delante del jugador y completamente erguida
         basuraEnMano.transform.position = transform.position + transform.forward * 0.5f;
+        Quaternion rotDePie = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+        basuraEnMano.transform.rotation = rotDePie;
 
-        // 3. Le devolvemos sus físicas, su collider y su script de huida
+        // 3. Le devolvemos sus físicas (sin volcarse), su collider y su script de huida
         Rigidbody rb = basuraEnMano.GetComponent<Rigidbody>();
-        if (rb != null) rb.isKinematic = false;
+        if (rb != null)
+        {
+            rb.constraints |= RigidbodyConstraints.FreezeRotation;
+            rb.isKinematic = false;
+            rb.angularVelocity = Vector3.zero;
+            rb.rotation = rotDePie;
+        }
 
         Collider col = basuraEnMano.GetComponent<Collider>();
         if (col != null) col.enabled = true;
 
         TrashFlee flee = basuraEnMano.GetComponent<TrashFlee>();
-        if (flee != null) flee.enabled = true;
+        if (flee != null)
+        {
+            flee.enabled = true;
+            flee.AsegurarPosturaDePie();
+        }
 
         // 4. La mano queda libre
         basuraEnMano = null;

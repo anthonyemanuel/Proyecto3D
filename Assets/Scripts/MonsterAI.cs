@@ -30,8 +30,8 @@ public class MonsterAI : MonoBehaviour
     public Color colorAuraPatrulla = new Color(0.18f, 0.78f, 1.0f, 1f);
     public Color colorAuraInvestigando = new Color(1.0f, 0.58f, 0.10f, 1f);
     public Color colorAuraPersecucion = new Color(1.0f, 0.08f, 0.12f, 1f);
-    public float intensidadLuzPatrulla = 2.6f;
-    public float intensidadLuzPersecucion = 7.5f;
+    public float intensidadLuzPatrulla = 0.65f;
+    public float intensidadLuzPersecucion = 1.95f;
 
     private NavMeshAgent agente;
     private bool persiguiendo = false;
@@ -143,6 +143,8 @@ public class MonsterAI : MonoBehaviour
             }
         }
 
+        intensidadLuzPatrulla = Mathf.Min(intensidadLuzPatrulla, 0.70f);
+        intensidadLuzPersecucion = Mathf.Min(intensidadLuzPersecucion, 2.0f);
         CrearTexturasEfectos();
         CrearAuraPesadilla();
         SneakyRecycling.UI.VidasHUDController.AsegurarInstancia(this);
@@ -745,10 +747,10 @@ public class MonsterAI : MonoBehaviour
         objLuz.transform.localPosition = new Vector3(0f, 0.75f, 0f);
         luzAura = objLuz.AddComponent<Light>();
         luzAura.type = LightType.Point;
-        luzAura.range = 10.5f;
+        luzAura.range = 6.0f;
         luzAura.intensity = intensidadLuzPatrulla;
         luzAura.color = colorAuraPatrulla;
-        luzAura.shadows = LightShadows.Soft;
+        luzAura.shadows = LightShadows.None;
 
         Shader shaderParticulas = Shader.Find("Sprites/Default");
         if (shaderParticulas == null)
@@ -810,8 +812,8 @@ public class MonsterAI : MonoBehaviour
             },
             new GradientAlphaKey[] {
                 new GradientAlphaKey(0f, 0f),
-                new GradientAlphaKey(0.75f, 0.25f),
-                new GradientAlphaKey(0.45f, 0.65f),
+                new GradientAlphaKey(0.42f, 0.25f),
+                new GradientAlphaKey(0.24f, 0.65f),
                 new GradientAlphaKey(0f, 1f)
             }
         );
@@ -838,14 +840,14 @@ public class MonsterAI : MonoBehaviour
         mainBrasas.scalingMode = ParticleSystemScalingMode.Local;
         mainBrasas.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.6f);
         mainBrasas.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.8f);
-        mainBrasas.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.14f);
-        mainBrasas.gravityModifier = -0.35f; // Ascienden como chispas ardientes
+        mainBrasas.startSize = new ParticleSystem.MinMaxCurve(0.032f, 0.082f);
+        mainBrasas.gravityModifier = -0.30f; // Ascienden como chispas sutiles
         mainBrasas.startColor = colorAuraPatrulla;
-        mainBrasas.maxParticles = 300;
+        mainBrasas.maxParticles = 140;
 
         var emisionBrasas = sistemaBrasas.emission;
         emisionBrasas.enabled = true;
-        emisionBrasas.rateOverTime = 18f;
+        emisionBrasas.rateOverTime = 8f;
 
         var formaBrasas = sistemaBrasas.shape;
         formaBrasas.enabled = true;
@@ -877,8 +879,8 @@ public class MonsterAI : MonoBehaviour
             },
             new GradientAlphaKey[] {
                 new GradientAlphaKey(0f, 0f),
-                new GradientAlphaKey(1f, 0.15f),
-                new GradientAlphaKey(0.85f, 0.7f),
+                new GradientAlphaKey(0.52f, 0.15f),
+                new GradientAlphaKey(0.42f, 0.7f),
                 new GradientAlphaKey(0f, 1f)
             }
         );
@@ -934,8 +936,8 @@ public class MonsterAI : MonoBehaviour
             },
             new GradientAlphaKey[] {
                 new GradientAlphaKey(0f, 0f),
-                new GradientAlphaKey(0.85f, 0.15f),
-                new GradientAlphaKey(0.35f, 0.65f),
+                new GradientAlphaKey(0.48f, 0.15f),
+                new GradientAlphaKey(0.20f, 0.65f),
                 new GradientAlphaKey(0f, 1f)
             }
         );
@@ -957,26 +959,26 @@ public class MonsterAI : MonoBehaviour
             ? colorAuraPersecucion
             : (investigando ? colorAuraInvestigando : colorAuraPatrulla);
 
-        // 1. Actualizar Luz 3D con latido dinámico
+        // 1. Actualizar Luz 3D atmosférica (suave para no quemar ni ocultar el modelo 3D)
         if (luzAura != null)
         {
             luzAura.color = Color.Lerp(luzAura.color, colorObjetivo, Time.deltaTime * 6f);
 
-            float frecLatido = modoFuria ? 11f : (investigando ? 5f : 2.2f);
+            float frecLatido = modoFuria ? 9f : (investigando ? 4.5f : 2.0f);
             float onda = 0.5f + 0.5f * Mathf.Sin(Time.time * frecLatido);
-            float intBase = modoFuria ? intensidadLuzPersecucion : (investigando ? 4.2f : intensidadLuzPatrulla);
-            float intExtra = modoFuria ? 3.2f * onda : 0.8f * onda;
+            float intBase = modoFuria ? intensidadLuzPersecucion : (investigando ? 1.15f : intensidadLuzPatrulla);
+            float intExtra = modoFuria ? 0.48f * onda : 0.18f * onda;
 
             luzAura.intensity = Mathf.Lerp(luzAura.intensity, intBase + intExtra, Time.deltaTime * 8f);
-            luzAura.range = Mathf.Lerp(luzAura.range, modoFuria ? 14f : 10f, Time.deltaTime * 4f);
+            luzAura.range = Mathf.Lerp(luzAura.range, modoFuria ? 7.5f : 5.5f, Time.deltaTime * 4f);
         }
 
-        // 2. Actualizar Brillo Emisivo en el cuerpo del monstruo
+        // 2. Brillo Emisivo muy sutil en el cuerpo para preservar todos los detalles y sombras del monstruo
         if (rendererMonstruo != null && rendererMonstruo.material != null)
         {
             Color colorCuerpo = modoFuria
-                ? Color.Lerp(colorBaseOriginalMonstruo, new Color(1f, 0.15f, 0.15f), 0.7f)
-                : (investigando ? Color.Lerp(colorBaseOriginalMonstruo, colorAuraInvestigando, 0.45f) : colorBaseOriginalMonstruo);
+                ? Color.Lerp(colorBaseOriginalMonstruo, new Color(0.85f, 0.18f, 0.18f), 0.18f)
+                : (investigando ? Color.Lerp(colorBaseOriginalMonstruo, colorAuraInvestigando, 0.10f) : colorBaseOriginalMonstruo);
 
             if (rendererMonstruo.material.HasProperty("_BaseColor"))
                 rendererMonstruo.material.SetColor("_BaseColor", colorCuerpo);
@@ -985,70 +987,70 @@ public class MonsterAI : MonoBehaviour
 
             if (rendererMonstruo.material.HasProperty("_EmissionColor"))
             {
-                float fuerzaEmision = modoFuria ? 2.2f : (investigando ? 1.1f : 0.5f);
+                float fuerzaEmision = modoFuria ? 0.24f : (investigando ? 0.12f : 0.04f);
                 rendererMonstruo.material.SetColor("_EmissionColor", colorObjetivo * fuerzaEmision);
             }
         }
 
-        // 3. Actualizar Humo Oscuro / Miasma
+        // 3. Actualizar Humo Oscuro / Miasma (discreto para no tapar la silueta)
         if (sistemaHumo != null)
         {
             var mainHumo = sistemaHumo.main;
             mainHumo.startColor = modoFuria
-                ? new ParticleSystem.MinMaxGradient(new Color(0.18f, 0.02f, 0.03f, 0.75f), new Color(0.45f, 0.04f, 0.06f, 0.65f))
+                ? new ParticleSystem.MinMaxGradient(new Color(0.16f, 0.02f, 0.03f, 0.48f), new Color(0.36f, 0.04f, 0.06f, 0.42f))
                 : (investigando
-                    ? new ParticleSystem.MinMaxGradient(new Color(0.22f, 0.12f, 0.03f, 0.55f), new Color(0.12f, 0.08f, 0.04f, 0.5f))
-                    : new ParticleSystem.MinMaxGradient(new Color(0.05f, 0.10f, 0.16f, 0.48f), new Color(0.08f, 0.18f, 0.25f, 0.42f)));
+                    ? new ParticleSystem.MinMaxGradient(new Color(0.18f, 0.10f, 0.03f, 0.36f), new Color(0.10f, 0.07f, 0.04f, 0.32f))
+                    : new ParticleSystem.MinMaxGradient(new Color(0.05f, 0.09f, 0.14f, 0.32f), new Color(0.08f, 0.15f, 0.20f, 0.28f)));
 
             var emisionHumo = sistemaHumo.emission;
-            emisionHumo.rateOverTime = modoFuria ? 40f : (investigando ? 24f : 15f);
+            emisionHumo.rateOverTime = modoFuria ? 22f : (investigando ? 14f : 9f);
         }
 
-        // 4. Actualizar Brasas / Chispas de Furia
+        // 4. Actualizar Brasas / Chispas de Furia (más finas y menos cegadoras)
         if (sistemaBrasas != null)
         {
             var mainBrasas = sistemaBrasas.main;
             if (modoFuria)
             {
                 mainBrasas.startColor = new ParticleSystem.MinMaxGradient(
-                    new Color(1f, 0.12f, 0.12f, 1f),
-                    new Color(1f, 0.65f, 0.15f, 1f)
+                    new Color(0.92f, 0.16f, 0.16f, 0.70f),
+                    new Color(0.95f, 0.55f, 0.18f, 0.65f)
                 );
-                mainBrasas.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 3.0f);
+                mainBrasas.startSpeed = new ParticleSystem.MinMaxCurve(1.0f, 2.2f);
             }
             else if (investigando)
             {
                 mainBrasas.startColor = new ParticleSystem.MinMaxGradient(
-                    colorAuraInvestigando,
-                    new Color(1f, 0.85f, 0.3f, 0.95f)
+                    new Color(colorAuraInvestigando.r, colorAuraInvestigando.g, colorAuraInvestigando.b, 0.62f),
+                    new Color(0.95f, 0.78f, 0.30f, 0.55f)
                 );
-                mainBrasas.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 1.8f);
+                mainBrasas.startSpeed = new ParticleSystem.MinMaxCurve(0.7f, 1.5f);
             }
             else
             {
                 mainBrasas.startColor = new ParticleSystem.MinMaxGradient(
-                    colorAuraPatrulla,
-                    new Color(0.65f, 0.92f, 1f, 0.85f)
+                    new Color(colorAuraPatrulla.r, colorAuraPatrulla.g, colorAuraPatrulla.b, 0.55f),
+                    new Color(0.55f, 0.82f, 0.92f, 0.50f)
                 );
-                mainBrasas.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 1.3f);
+                mainBrasas.startSpeed = new ParticleSystem.MinMaxCurve(0.45f, 1.1f);
             }
 
             var emisionBrasas = sistemaBrasas.emission;
-            emisionBrasas.rateOverTime = modoFuria ? 70f : (investigando ? 32f : 16f);
+            emisionBrasas.rateOverTime = modoFuria ? 26f : (investigando ? 14f : 8f);
         }
 
-        // 5. Emitir Anillos de Pulso en el Suelo/Agua bajo el monstruo
+        // 5. Emitir Anillos de Pulso sutiles en el Suelo/Agua bajo el monstruo
         if (sistemaPulsoAura != null && Time.time >= tiempoSiguientePulsoAura)
         {
-            float intervaloPulso = modoFuria ? 0.32f : (investigando ? 0.65f : 1.15f);
+            float intervaloPulso = modoFuria ? 0.45f : (investigando ? 0.85f : 1.40f);
             tiempoSiguientePulsoAura = Time.time + intervaloPulso;
 
             ParticleSystem.EmitParams ep = new ParticleSystem.EmitParams
             {
                 position = new Vector3(transform.position.x, 0.875f, transform.position.z),
-                startSize = modoFuria ? 3.2f : (investigando ? 2.4f : 1.9f),
+                startSize = modoFuria ? 2.7f : (investigando ? 2.1f : 1.7f),
                 startLifetime = modoFuria ? 0.75f : 1.05f,
-                startColor = new Color(colorObjetivo.r, colorObjetivo.g, colorObjetivo.b, modoFuria ? 0.85f : 0.55f)
+                startColor = new Color(colorObjetivo.r, colorObjetivo.g, colorObjetivo.b, modoFuria ? 0.44f : 0.28f)
             };
             sistemaPulsoAura.Emit(ep, 1);
         }
