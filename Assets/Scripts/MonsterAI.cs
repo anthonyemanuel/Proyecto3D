@@ -69,6 +69,8 @@ public class MonsterAI : MonoBehaviour
     public bool EstaPersiguiendo => persiguiendo;
     public bool EstaInvestigando => investigando;
     public bool EnSecuenciaAtrapar => enSecuenciaAtrapar;
+    public bool TieneInmunidad => Time.time < tiempoFinInmunidad;
+    public float TiempoRestanteCartelAtrapar => Mathf.Max(0f, tiempoCartelAtrapar - Time.time);
 
     // Texturas generadas para la interfaz y efectos de pantalla
     private Texture2D texVinetaRoja;
@@ -143,6 +145,7 @@ public class MonsterAI : MonoBehaviour
 
         CrearTexturasEfectos();
         CrearAuraPesadilla();
+        SneakyRecycling.UI.VidasHUDController.AsegurarInstancia(this);
         GenerarNuevoPuntoPatrulla();
     }
 
@@ -624,130 +627,13 @@ public class MonsterAI : MonoBehaviour
             GUI.color = prev;
         }
 
-        // 2. Panel Superior Derecho: Vidas y Estado de Alerta del Monstruo (ocultar mientras está pausado o en pantalla modal)
-        if (Time.timeScale > 0f)
-        {
-            DibujarPanelHUD();
-        }
-
-        // 3. Aviso Central cuando el monstruo te atrapa
-        if (Time.time < tiempoCartelAtrapar && !juegoTerminado && Time.timeScale > 0f)
-        {
-            DibujarCartelAtrapar();
-        }
-
-        // 4. Pantalla de Game Over si pierde las 3 vidas (cuando no se usa UI externa)
+        // 2. Pantalla de Game Over de respaldo si no se usa la UI externa de MenuPausaJuegoController
+        // (El panel de vidas y el aviso de atrapado ahora los gestiona VidasHUDController con la estética del menú,
+        // y las advertencias de agua/búsqueda las gestiona WaterAlertHUDController)
         if (juegoTerminado && !UsarGameOverExterno)
         {
             DibujarPantallaGameOver();
         }
-    }
-
-    private void DibujarPanelHUD()
-    {
-        float ancho = 260f;
-        float alto = 76f;
-        float x = Screen.width - ancho - 20f;
-        float y = 20f;
-
-        // Borde y fondo oscuro semitransparente
-        Color colorBorde = persiguiendo
-            ? new Color(1f, 0.2f, 0.2f, 0.9f)
-            : (investigando ? new Color(1f, 0.75f, 0.2f, 0.85f) : new Color(0.25f, 0.75f, 0.95f, 0.7f));
-
-        GUI.color = colorBorde;
-        GUI.DrawTexture(new Rect(x - 2f, y - 2f, ancho + 4f, alto + 4f), texBordeHUD);
-        GUI.color = new Color(0.06f, 0.09f, 0.14f, 0.88f);
-        GUI.DrawTexture(new Rect(x, y, ancho, alto), texFondoHUD);
-        GUI.color = Color.white;
-
-        // Estilo para los corazones de vida
-        GUIStyle estiloCorazones = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 24,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter,
-            richText = true
-        };
-
-        string textoCorazones = "VIDAS: ";
-        for (int i = 0; i < vidasMaximas; i++)
-        {
-            if (i < vidasActuales)
-                textoCorazones += "<color=#FF3344>♥</color> ";
-            else
-                textoCorazones += "<color=#555566>♡</color> ";
-        }
-
-        GUI.Label(new Rect(x, y + 6f, ancho, 34f), textoCorazones, estiloCorazones);
-
-        // Estilo para el estado del monstruo
-        GUIStyle estiloEstado = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 13,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter,
-            richText = true
-        };
-
-        string estadoTexto;
-        if (Time.time < tiempoFinInmunidad)
-        {
-            estadoTexto = "<color=#44EEFF>★ A SALVO (REAPARECIENDO)</color>";
-        }
-        else if (persiguiendo)
-        {
-            bool parpadeo = Mathf.FloorToInt(Time.time * 6f) % 2 == 0;
-            estadoTexto = parpadeo
-                ? "<color=#FF3333>⚠ ¡PELIGRO: TE PERSIGUE!</color>"
-                : "<color=#FFAA33>⚠ ¡SAL DEL AGUA RÁPIDO!</color>";
-        }
-        else if (investigando)
-        {
-            estadoTexto = "<color=#FFCC33>▲ INVESTIGANDO ÚLTIMO RUIDO</color>";
-        }
-        else
-        {
-            estadoTexto = "<color=#77EE99>● MONSTRUO PATRULLANDO</color>";
-        }
-
-        GUI.Label(new Rect(x, y + 42f, ancho, 26f), estadoTexto, estiloEstado);
-    }
-
-    private void DibujarCartelAtrapar()
-    {
-        float factorTiempo = Mathf.Clamp01((tiempoCartelAtrapar - Time.time) / 3.0f);
-        float alpha = Mathf.Clamp01(factorTiempo * 1.5f);
-
-        float ancho = 500f;
-        float alto = 95f;
-        Rect rect = new Rect((Screen.width - ancho) * 0.5f, Screen.height * 0.22f, ancho, alto);
-
-        GUI.color = new Color(0.55f, 0.05f, 0.05f, 0.85f * alpha);
-        GUI.DrawTexture(new Rect(rect.x - 3f, rect.y - 3f, rect.width + 6f, rect.height + 6f), texBordeHUD);
-        GUI.color = new Color(0.12f, 0.02f, 0.02f, 0.88f * alpha);
-        GUI.DrawTexture(rect, texFondoHUD);
-
-        GUIStyle estiloTitulo = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 26,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter,
-            richText = true
-        };
-
-        GUIStyle estiloSub = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 15,
-            alignment = TextAnchor.MiddleCenter,
-            richText = true
-        };
-
-        GUI.color = new Color(1f, 1f, 1f, alpha);
-        GUI.Label(new Rect(rect.x, rect.y + 10f, rect.width, 38f), "<color=#FF4444>¡EL MONSTRUO TE ATRAPÓ!</color>", estiloTitulo);
-        GUI.Label(new Rect(rect.x, rect.y + 50f, rect.width, 32f),
-            "Volviste a la zona segura  •  Vidas restantes: <b>" + vidasActuales + "</b>", estiloSub);
-        GUI.color = Color.white;
     }
 
     private void DibujarPantallaGameOver()
