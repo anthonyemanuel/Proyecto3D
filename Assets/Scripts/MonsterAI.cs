@@ -42,6 +42,7 @@ public class MonsterAI : MonoBehaviour
     private float tiempoSiguienteSalpicadura = 0f;
     private float tiempoAtascado = 0f;
     private Vector3 ultimaPosicionMonstruo;
+    private Vector3 ultimaPosicionSinPared;
     private Vector3 puntoDesvioTemporal;
     private float tiempoFinDesvio = 0f;
 
@@ -99,6 +100,7 @@ public class MonsterAI : MonoBehaviour
         agente.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
         radioPatrulla = Mathf.Max(radioPatrulla, 18.0f);
         ultimaPosicionMonstruo = transform.position;
+        ultimaPosicionSinPared = transform.position;
 
         SphereCollider colMonstruo = GetComponent<SphereCollider>();
         if (colMonstruo != null)
@@ -107,6 +109,7 @@ public class MonsterAI : MonoBehaviour
         }
 
         ActualizarNavMeshMapaCompleto();
+        AjustarAlturaMonstruoSobreSuelo();
 
         // Buscar referencias si no se asignaron en el Inspector
         if (jugador == null)
@@ -263,6 +266,9 @@ public class MonsterAI : MonoBehaviour
             }
         }
 
+        // Seguridad anti-traspaso de paredes: si en algún frame cruzó un muro sólido, regresar y rodearlo
+        VerificarAntiTraspasoParedes();
+
         // Si el monstruo se está moviendo por el agua, genera ondas y salpicaduras
         if (agente.velocity.sqrMagnitude > 0.1f && Time.time >= tiempoSiguienteSalpicadura)
         {
@@ -359,6 +365,7 @@ public class MonsterAI : MonoBehaviour
             if (Vector3.Distance(transform.position, posicionInicialJugador) < 6.0f)
             {
                 agente.Warp(PuntoValido(posicionInicialMonstruo));
+                ultimaPosicionSinPared = transform.position;
             }
 
             GenerarNuevoPuntoPatrulla();
@@ -425,26 +432,49 @@ public class MonsterAI : MonoBehaviour
         return puntoAgua;
     }
 
-    // Reconstruye automáticamente el NavMesh sobre todo el plano de agua ampliado y registra los obstáculos del escenario
+    // Reconstruye automáticamente el NavMesh sobre todo el plano de agua ampliado y registra TODOS los muros y obstáculos del escenario
     private void ActualizarNavMeshMapaCompleto()
     {
-        // Asegurar que las columnas, casas circulares y plataformas tengan NavMeshObstacle para que el monstruo las rodee por las calles
-        string[] contenedoresObstaculos = { "Columnas", "CasasCirculares", "Plataformas" };
+        // Incluir Paredes y Recolectores además de Columnas, CasasCirculares y Plataformas para que jamás atraviese muros
+        string[] contenedoresObstaculos = { "Paredes", "Columnas", "CasasCirculares", "Plataformas", "Recolectores" };
         foreach (string nombre in contenedoresObstaculos)
         {
             GameObject grupo = GameObject.Find(nombre);
-            if (grupo != null)
+            if (grupo == null) continue;
+
+            bool esPared = (nombre == "Paredes");
+            Collider[] cols = grupo.GetComponentsInChildren<Collider>();
+            foreach (Collider c in cols)
             {
-                Collider[] cols = grupo.GetComponentsInChildren<Collider>();
-                foreach (Collider c in cols)
+                if (c == null || c.isTrigger) continue;
+
+                NavMeshObstacle obs = c.GetComponent<NavMeshObstacle>();
+                if (obs == null)
                 {
-                    if (c.isTrigger) continue;
-                    if (c.GetComponent<NavMeshObstacle>() == null)
+                    obs = c.gameObject.AddComponent<NavMeshObstacle>();
+                }
+
+                obs.carving = true;
+                obs.carveOnlyStationary = true;
+
+                // En paredes delgadas garantizamos un grosor mínimo en mundo para evitar grietas en el NavMesh
+                BoxCollider box = c as BoxCollider;
+                if (box != null)
+                {
+                    obs.shape = NavMeshObstacleShape.Box;
+                    obs.center = box.center;
+
+                    Vector3 size = box.size;
+                    if (esPared)
                     {
-                        NavMeshObstacle obs = c.gameObject.AddComponent<NavMeshObstacle>();
-                        obs.carving = true;
-                        obs.carveOnlyStationary = true;
+                        Vector3 lossy = c.transform.lossyScale;
+                        float sx = Mathf.Max(0.01f, Mathf.Abs(lossy.x));
+                        float sz = Mathf.Max(0.01f, Mathf.Abs(lossy.z));
+                        float grosorMinMundo = 0.65f;
+                        if (size.x * sx < grosorMinMundo) size.x = grosorMinMundo / sx;
+                        if (size.z * sz < grosorMinMundo) size.z = grosorMinMundo / sz;
                     }
+                    obs.size = size;
                 }
             }
         }
@@ -455,6 +485,96 @@ public class MonsterAI : MonoBehaviour
             superficie.collectObjects = CollectObjects.Children;
             superficie.BuildNavMesh();
         }
+    }
+
+    // Evita que los pies del monstruo queden hundidos debajo de la superficie del agua/suelo
+    private void AjustarAlturaMonstruoSobreSuelo()
+    {
+        if (agente == null) return;
+
+        Renderer rend = null;
+        ProceduralBodyRig rigMonstruo = GetComponentInChildren<ProceduralBodyRig>();
+        if (rigMonstruo != null && rigMonstruo.RendererActivo != null)
+        {
+            rend = rigMonstruo.RendererActivo;
+        }
+        else
+        {
+            Renderer[] all = GetComponentsInChildren<Renderer>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] != null && all[i].enabled && !(all[i] is ParticleSystemRenderer))
+                {
+                    rend = all[i];
+                    break;
+                }
+            }
+        }
+
+        if (rend != null)
+        {
+            float superficieAgua = 0.85f;
+            GameObject objAgua = GameObject.FindGameObjectWithTag("Agua");
+            if (objAgua != null) superficieAgua = objAgua.transform.position.y;
+
+            float hundimiento = superficieAgua - rend.bounds.min.y;
+            if (hundimiento > 0.04f && hundimiento < 2.0f)
+            {
+                agente.baseOffset += hundimiento;
+            }
+        }
+    }
+
+    // Barrera física adicional: impide que el monstruo atraviese una pared sólida hacia otra zona
+    private void VerificarAntiTraspasoParedes()
+    {
+        if (agente == null || !agente.isOnNavMesh) return;
+
+        Vector3 actual = transform.position;
+        Vector3 delta = actual - ultimaPosicionSinPared;
+        delta.y = 0f;
+        float dist = delta.magnitude;
+
+        if (dist < 0.02f) return;
+
+        // Si hubo un Warp legítimo muy grande, actualizar referencia
+        if (dist > 4.5f)
+        {
+            ultimaPosicionSinPared = actual;
+            return;
+        }
+
+        Vector3 origen = ultimaPosicionSinPared + Vector3.up * 0.65f;
+        Vector3 destino = actual + Vector3.up * 0.65f;
+        RaycastHit[] hits = Physics.RaycastAll(origen, (destino - origen).normalized, dist + 0.15f, ~0, QueryTriggerInteraction.Ignore);
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider c = hits[i].collider;
+            if (c == null || c.isTrigger) continue;
+            if (c.transform == transform || c.transform.IsChildOf(transform)) continue;
+            if (c.CompareTag("Player") || c.CompareTag("Agua") || c.CompareTag("Basura")) continue;
+            if (hits[i].normal.y > 0.65f) continue;
+
+            // Detectó cruce de muro vertical: devolver al lado válido y recalcular ruta alrededor
+            Vector3 puntoSeguro = ultimaPosicionSinPared + hits[i].normal * 0.25f;
+            puntoSeguro.y = ultimaPosicionSinPared.y;
+            agente.Warp(PuntoValido(puntoSeguro));
+            ultimaPosicionSinPared = transform.position;
+
+            if (persiguiendo)
+            {
+                tiempoAtascado = 0.5f;
+                VerificarYBuscarOtraCalle(puntoRuido);
+            }
+            else
+            {
+                GenerarNuevoPuntoPatrulla();
+            }
+            return;
+        }
+
+        ultimaPosicionSinPared = actual;
     }
 
     // Evalúa múltiples puntos alrededor del objetivo y elige el camino que tenga una ruta abierta completa (sin cruzar paredes)

@@ -19,13 +19,6 @@ public class BinController : MonoBehaviour
     private float destelloExtraLuz = 0f;
     private float tiempoSiguienteOnda = 0f;
 
-    // Aviso en pantalla compartido al entregar basura en un tacho
-    private static string mensajeFeedback = "";
-    private static Color colorFeedback = Color.white;
-    private static float tiempoFinFeedback = 0f;
-    private static BinController instanciaActivaFeedback;
-    private static Texture2D texFondoAviso;
-
     void Start()
     {
         colorTacho = ObtenerColorTacho(tipoAceptado);
@@ -91,9 +84,13 @@ public class BinController : MonoBehaviour
                             GameManager.Instance.SumarPuntos(10);
                         }
 
-                        // Explosión de partículas brillantes de celebración
+                        // Explosión de partículas brillantes de celebración y tarjeta estilizada del juego
                         DispararEfectoDeposito(true);
-                        MostrarFeedback("✓ ¡RECICLAJE CORRECTO! (+10 PUNTOS) — Tacho " + tipoAceptado, new Color(0.25f, 1f, 0.55f));
+                        SneakyRecycling.UI.VidasHUDController.MostrarAvisoReciclaje(
+                            "¡RECICLAJE CORRECTO!  +10 PTS",
+                            "Depositaste " + NombreTipoAmigable(itemBasura.tipoResiduo.ToString()) + " en el tacho de " + NombreTipoAmigable(tipoAceptado.ToString()) + ".",
+                            true
+                        );
 
                         // Destruimos la basura que llevábamos en la mano
                         Destroy(pickup.basuraEnMano);
@@ -105,7 +102,11 @@ public class BinController : MonoBehaviour
                     {
                         Debug.Log("¡Error! Este tacho es para " + tipoAceptado + ", no para " + itemBasura.tipoResiduo);
                         DispararEfectoDeposito(false);
-                        MostrarFeedback("✗ TACHO INCORRECTO: Este tacho es para " + tipoAceptado + " (llevas " + itemBasura.tipoResiduo + ")", new Color(1f, 0.35f, 0.35f));
+                        SneakyRecycling.UI.VidasHUDController.MostrarAvisoReciclaje(
+                            "TACHO INCORRECTO",
+                            "Este tacho es para " + NombreTipoAmigable(tipoAceptado.ToString()) + "  ·  Llevas " + NombreTipoAmigable(itemBasura.tipoResiduo.ToString()) + ".",
+                            false
+                        );
                     }
                 }
             }
@@ -167,45 +168,15 @@ public class BinController : MonoBehaviour
         }
     }
 
-    private void MostrarFeedback(string texto, Color color)
+    private static string NombreTipoAmigable(string tipo)
     {
-        mensajeFeedback = texto;
-        colorFeedback = color;
-        tiempoFinFeedback = Time.time + 2.8f;
-        instanciaActivaFeedback = this;
-    }
-
-    private void OnGUI()
-    {
-        if (instanciaActivaFeedback != this || Time.time >= tiempoFinFeedback) return;
-
-        if (texFondoAviso == null)
+        switch (tipo)
         {
-            texFondoAviso = new Texture2D(1, 1);
-            texFondoAviso.SetPixel(0, 0, Color.white);
-            texFondoAviso.Apply();
+            case "Papel": return "Papel";
+            case "Plastico": return "Plástico";
+            case "Organico": return "Orgánico";
+            default: return tipo;
         }
-
-        float alpha = Mathf.Clamp01((tiempoFinFeedback - Time.time) * 1.2f);
-        float ancho = 540f;
-        float alto = 46f;
-        Rect caja = new Rect((Screen.width - ancho) * 0.5f, Screen.height - 95f, ancho, alto);
-
-        GUI.color = new Color(colorFeedback.r, colorFeedback.g, colorFeedback.b, 0.85f * alpha);
-        GUI.DrawTexture(new Rect(caja.x - 2f, caja.y - 2f, caja.width + 4f, caja.height + 4f), texFondoAviso);
-        GUI.color = new Color(0.06f, 0.09f, 0.14f, 0.90f * alpha);
-        GUI.DrawTexture(caja, texFondoAviso);
-
-        GUIStyle estilo = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 16,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter
-        };
-        estilo.normal.textColor = new Color(colorFeedback.r, colorFeedback.g, colorFeedback.b, alpha);
-
-        GUI.color = Color.white;
-        GUI.Label(caja, mensajeFeedback, estilo);
     }
 
     private void CrearEfectosVisualesTacho()

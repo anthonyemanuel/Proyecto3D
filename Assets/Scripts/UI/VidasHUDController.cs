@@ -22,6 +22,9 @@ namespace SneakyRecycling.UI
         private static readonly Color AccentGoldBrightColor = new Color(0.949f, 0.808f, 0.518f, 1.0f);
         private static readonly Color DangerAccentColor = new Color(0.851f, 0.239f, 0.212f, 1.0f);
         private static readonly Color DangerBrightColor = new Color(0.949f, 0.408f, 0.357f, 1.0f);
+        private static readonly Color SuccessBgColor = new Color(0.055f, 0.102f, 0.076f, 0.93f);
+        private static readonly Color SuccessAccentColor = new Color(0.243f, 0.788f, 0.486f, 1.0f);
+        private static readonly Color SuccessBrightColor = new Color(0.451f, 0.945f, 0.659f, 1.0f);
         private static readonly Color TextPrimaryColor = new Color(0.937f, 0.902f, 0.835f, 1.0f);
         private static readonly Color TextMutedColor = new Color(0.780f, 0.690f, 0.560f, 0.92f);
 
@@ -41,6 +44,18 @@ namespace SneakyRecycling.UI
         private CanvasGroup atrapadoGroup;
         private Image atrapadoOutlineImage;
         private TMP_Text atrapadoSubText;
+
+        // Tarjeta cohesiva inferior al depositar basura en un tacho (reemplaza el antiguo OnGUI de BinController)
+        private CanvasGroup reciclajeGroup;
+        private RectTransform reciclajeRect;
+        private Image reciclajeBgImage;
+        private Image reciclajeOutlineImage;
+        private Image reciclajeLeftBarImage;
+        private TMP_Text reciclajeTitleText;
+        private TMP_Text reciclajeSubText;
+        private float tiempoFinReciclaje = -10f;
+        private float tiempoInicioReciclaje = -10f;
+        private bool reciclajeUltimoCorrecto = true;
 
         private Sprite spriteTarjeta;
         private Sprite spriteBorde;
@@ -130,6 +145,79 @@ namespace SneakyRecycling.UI
             SincronizarVidas(inmediato: false);
             ActualizarAnimacionesVidas();
             ActualizarAvisoAtrapar(ocultarHUD);
+            ActualizarAvisoReciclaje(ocultarHUD);
+        }
+
+        /// <summary>
+        /// Muestra una tarjeta estilizada con el diseño del menú al depositar o fallar un residuo en un tacho.
+        /// </summary>
+        public static void MostrarAvisoReciclaje(string titulo, string subtitulo, bool correcto, float duracion = 2.8f)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null)
+            {
+                ctrl.ActivarAvisoReciclaje(titulo, subtitulo, correcto, duracion);
+            }
+        }
+
+        private void ActivarAvisoReciclaje(string titulo, string subtitulo, bool correcto, float duracion)
+        {
+            if (reciclajeGroup == null) return;
+
+            reciclajeUltimoCorrecto = correcto;
+            tiempoInicioReciclaje = Time.unscaledTime;
+            tiempoFinReciclaje = Time.unscaledTime + duracion;
+
+            Color bg = correcto ? SuccessBgColor : BgDangerColor;
+            Color accent = correcto ? SuccessAccentColor : DangerAccentColor;
+            Color bright = correcto ? SuccessBrightColor : DangerBrightColor;
+
+            if (reciclajeBgImage != null) reciclajeBgImage.color = bg;
+            if (reciclajeOutlineImage != null)
+            {
+                Color oc = accent;
+                oc.a = 0.85f;
+                reciclajeOutlineImage.color = oc;
+            }
+            if (reciclajeLeftBarImage != null) reciclajeLeftBarImage.color = accent;
+            if (reciclajeTitleText != null)
+            {
+                reciclajeTitleText.text = titulo;
+                reciclajeTitleText.color = bright;
+            }
+            if (reciclajeSubText != null)
+            {
+                reciclajeSubText.text = subtitulo;
+                reciclajeSubText.color = TextPrimaryColor;
+            }
+        }
+
+        private void ActualizarAvisoReciclaje(bool ocultarHUD)
+        {
+            if (reciclajeGroup == null) return;
+
+            float restante = tiempoFinReciclaje - Time.unscaledTime;
+            bool mostrar = !ocultarHUD && restante > 0.01f;
+            float objetivoAlpha = mostrar ? Mathf.Clamp01(restante * 1.6f) : 0f;
+            reciclajeGroup.alpha = Mathf.MoveTowards(reciclajeGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * (mostrar ? 10f : 6f));
+
+            if (reciclajeRect != null)
+            {
+                float dtEntrada = Mathf.Clamp01((Time.unscaledTime - tiempoInicioReciclaje) / 0.22f);
+                float ease = 1f - Mathf.Pow(1f - dtEntrada, 3f);
+                float yPos = mostrar ? Mathf.Lerp(26f, 44f, ease) : 34f;
+                reciclajeRect.anchoredPosition = new Vector2(0f, yPos);
+            }
+
+            if (mostrar && reciclajeOutlineImage != null)
+            {
+                float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5f);
+                Color accent = reciclajeUltimoCorrecto ? SuccessAccentColor : DangerAccentColor;
+                Color bright = reciclajeUltimoCorrecto ? SuccessBrightColor : DangerBrightColor;
+                Color oc = Color.Lerp(accent, bright, wave * 0.55f);
+                oc.a = Mathf.Lerp(0.62f, 0.94f, wave);
+                reciclajeOutlineImage.color = oc;
+            }
         }
 
         private void SincronizarVidas(bool inmediato)
@@ -524,6 +612,63 @@ namespace SneakyRecycling.UI
                 new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(10f, -14f), new Vector2(-48f, 24f),
                 "Volviste a la zona segura  ·  Vidas restantes: 2", 14.5f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Center);
+
+            // --- 3. TARJETA COHESIVA INFERIOR AL DEPOSITAR BASURA EN UN TACHO ---
+            GameObject recObj = new GameObject("HUD_ReciclajeNotice");
+            recObj.transform.SetParent(parentCanvas, false);
+            reciclajeRect = recObj.AddComponent<RectTransform>();
+            reciclajeRect.anchorMin = new Vector2(0.5f, 0f);
+            reciclajeRect.anchorMax = new Vector2(0.5f, 0f);
+            reciclajeRect.pivot = new Vector2(0.5f, 0f);
+            reciclajeRect.anchoredPosition = new Vector2(0f, 44f);
+            reciclajeRect.sizeDelta = new Vector2(540f, 70f);
+
+            reciclajeGroup = recObj.AddComponent<CanvasGroup>();
+            reciclajeGroup.alpha = 0f;
+            reciclajeGroup.interactable = false;
+            reciclajeGroup.blocksRaycasts = false;
+
+            reciclajeBgImage = recObj.AddComponent<Image>();
+            reciclajeBgImage.sprite = spriteTarjeta;
+            reciclajeBgImage.type = Image.Type.Sliced;
+            reciclajeBgImage.color = SuccessBgColor;
+            reciclajeBgImage.raycastTarget = false;
+
+            GameObject recOut = new GameObject("Outline");
+            recOut.transform.SetParent(recObj.transform, false);
+            RectTransform recOutRt = recOut.AddComponent<RectTransform>();
+            recOutRt.anchorMin = Vector2.zero;
+            recOutRt.anchorMax = Vector2.one;
+            recOutRt.offsetMin = Vector2.zero;
+            recOutRt.offsetMax = Vector2.zero;
+            reciclajeOutlineImage = recOut.AddComponent<Image>();
+            reciclajeOutlineImage.sprite = spriteBorde;
+            reciclajeOutlineImage.type = Image.Type.Sliced;
+            reciclajeOutlineImage.color = SuccessAccentColor;
+            reciclajeOutlineImage.raycastTarget = false;
+
+            GameObject recBar = new GameObject("LeftBar");
+            recBar.transform.SetParent(recObj.transform, false);
+            RectTransform recBarRt = recBar.AddComponent<RectTransform>();
+            recBarRt.anchorMin = new Vector2(0f, 0.5f);
+            recBarRt.anchorMax = new Vector2(0f, 0.5f);
+            recBarRt.pivot = new Vector2(0.5f, 0.5f);
+            recBarRt.anchoredPosition = new Vector2(14f, 0f);
+            recBarRt.sizeDelta = new Vector2(5f, 42f);
+            reciclajeLeftBarImage = recBar.AddComponent<Image>();
+            reciclajeLeftBarImage.color = SuccessAccentColor;
+            reciclajeLeftBarImage.raycastTarget = false;
+
+            reciclajeTitleText = CrearTextoTMP("Title", recObj.transform,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(12f, 13f), new Vector2(-56f, 26f),
+                "¡RECICLAJE CORRECTO!", 18.5f, FontStyles.Bold, SuccessBrightColor, TextAlignmentOptions.Left);
+            reciclajeTitleText.characterSpacing = 1.4f;
+
+            reciclajeSubText = CrearTextoTMP("Subtitle", recObj.transform,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(12f, -13f), new Vector2(-56f, 24f),
+                "Residuo clasificado correctamente  ·  +10 puntos", 14.5f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Left);
         }
 
         private Transform ObtenerOCrearCanvasHUD()
