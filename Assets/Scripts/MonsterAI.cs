@@ -66,6 +66,9 @@ public class MonsterAI : MonoBehaviour
     public static bool UsarGameOverExterno = false;
     public bool JuegoTerminado => juegoTerminado;
     public int VidasActuales => vidasActuales;
+    public bool EstaPersiguiendo => persiguiendo;
+    public bool EstaInvestigando => investigando;
+    public bool EnSecuenciaAtrapar => enSecuenciaAtrapar;
 
     // Texturas generadas para la interfaz y efectos de pantalla
     private Texture2D texVinetaRoja;
@@ -817,7 +820,25 @@ public class MonsterAI : MonoBehaviour
     // Construye el Aura de Pesadilla 3D del monstruo: Luz dinámica, humo sombrío, brasas flotantes y pulsos de energía
     private void CrearAuraPesadilla()
     {
-        rendererMonstruo = GetComponentInChildren<Renderer>();
+        ProceduralBodyRig rigMonstruo = GetComponentInChildren<ProceduralBodyRig>();
+        if (rigMonstruo != null && rigMonstruo.RendererActivo != null)
+        {
+            rendererMonstruo = rigMonstruo.RendererActivo;
+        }
+        else
+        {
+            Renderer[] renderers = GetComponentsInChildren<Renderer>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r != null && r.enabled && !(r is ParticleSystemRenderer))
+                {
+                    rendererMonstruo = r;
+                    break;
+                }
+            }
+        }
+
         if (rendererMonstruo != null && rendererMonstruo.material != null)
         {
             if (rendererMonstruo.material.HasProperty("_BaseColor"))

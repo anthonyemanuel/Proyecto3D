@@ -19,17 +19,17 @@ namespace SneakyRecycling.UI
 
         [Header("Acento Visual")]
         [SerializeField] private Graphic targetBackground;
-        [SerializeField] private Color normalBgColor = new Color(0.075f, 0.133f, 0.165f, 0.92f);
-        [SerializeField] private Color hoverBgColor = new Color(0.118f, 0.345f, 0.349f, 0.98f);
+        [SerializeField] private Color normalBgColor = new Color(0.125f, 0.110f, 0.094f, 0.94f);
+        [SerializeField] private Color hoverBgColor = new Color(0.239f, 0.176f, 0.118f, 0.98f);
         [SerializeField] private Graphic outlineGraphic;
-        [SerializeField] private Color normalOutlineColor = new Color(0.173f, 0.769f, 0.710f, 0.30f);
-        [SerializeField] private Color hoverOutlineColor = new Color(0.361f, 0.918f, 0.847f, 0.88f);
+        [SerializeField] private Color normalOutlineColor = new Color(0.490f, 0.384f, 0.259f, 0.42f);
+        [SerializeField] private Color hoverOutlineColor = new Color(0.902f, 0.737f, 0.451f, 0.92f);
         [SerializeField] private Graphic accentStripe;
-        [SerializeField] private Color normalStripeColor = new Color(0.173f, 0.769f, 0.710f, 0.38f);
-        [SerializeField] private Color hoverStripeColor = new Color(0.361f, 0.918f, 0.847f, 1.0f);
+        [SerializeField] private Color normalStripeColor = new Color(0.659f, 0.427f, 0.220f, 0.55f);
+        [SerializeField] private Color hoverStripeColor = new Color(0.902f, 0.737f, 0.451f, 1.0f);
         [SerializeField] private TMP_Text labelText;
-        [SerializeField] private Color normalTextColor = new Color(0.86f, 0.93f, 0.94f, 1f);
-        [SerializeField] private Color hoverTextColor = Color.white;
+        [SerializeField] private Color normalTextColor = new Color(0.937f, 0.902f, 0.835f, 1f);
+        [SerializeField] private Color hoverTextColor = new Color(0.98f, 0.95f, 0.89f, 1f);
 
         [Header("Audio UI (funciona incluso en pausa)")]
         [SerializeField] private AudioClip hoverClip;

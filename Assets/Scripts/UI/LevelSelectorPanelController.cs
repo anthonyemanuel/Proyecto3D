@@ -90,11 +90,11 @@ namespace SneakyRecycling.UI
                 {
                     if (!sceneAvailable)
                     {
-                        subText.text = entry.subtitle + "  <color=#8FAAB2><i>(Pendiente en Build Settings)</i></color>";
+                        subText.text = entry.subtitle + "  <color=#9E9384><i>(Pendiente en Build Settings)</i></color>";
                     }
                     else if (bestScore >= 0)
                     {
-                        subText.text = entry.subtitle + "  ·  <color=#5CEAD8>Mejor puntaje: " + bestScore + "</color>";
+                        subText.text = entry.subtitle + "  ·  <color=#E6BC73>Mejor puntaje: " + bestScore + "</color>";
                     }
                     else
                     {
@@ -111,34 +111,34 @@ namespace SneakyRecycling.UI
                     else if (isCurrentLevel) statusText.text = "REINICIAR";
                     else statusText.text = "JUGAR";
                     statusText.color = canClick
-                        ? new Color(0.925f, 0.961f, 0.965f, 1f)
-                        : new Color(0.58f, 0.68f, 0.72f, 0.65f);
+                        ? new Color(0.937f, 0.902f, 0.835f, 1f)
+                        : new Color(0.612f, 0.573f, 0.514f, 0.65f);
                 }
 
                 if (numText != null)
                 {
                     numText.color = canClick
-                        ? new Color(0.361f, 0.918f, 0.847f, 1f)
-                        : new Color(0.55f, 0.65f, 0.69f, 0.7f);
+                        ? new Color(0.902f, 0.737f, 0.451f, 1f)
+                        : new Color(0.561f, 0.518f, 0.459f, 0.7f);
                 }
 
                 if (badgeImg != null)
                 {
                     badgeImg.color = canClick
-                        ? new Color(0.10f, 0.25f, 0.28f, 0.95f)
-                        : new Color(0.11f, 0.14f, 0.16f, 0.70f);
+                        ? new Color(0.180f, 0.137f, 0.094f, 0.95f)
+                        : new Color(0.110f, 0.098f, 0.090f, 0.75f);
                 }
 
                 if (diffImg != null)
                 {
-                    diffImg.color = new Color(0.14f, 0.16f, 0.22f, 0.9f);
+                    diffImg.color = new Color(0.169f, 0.133f, 0.114f, 0.92f);
                 }
 
                 if (actionBg != null)
                 {
                     actionBg.color = canClick
-                        ? new Color(0.12f, 0.36f, 0.36f, 0.95f)
-                        : new Color(0.10f, 0.13f, 0.15f, 0.75f);
+                        ? new Color(0.290f, 0.200f, 0.118f, 0.96f)
+                        : new Color(0.106f, 0.094f, 0.086f, 0.75f);
                 }
 
                 if (btn != null)

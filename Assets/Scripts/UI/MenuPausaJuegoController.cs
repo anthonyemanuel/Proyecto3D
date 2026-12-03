@@ -274,8 +274,8 @@ namespace SneakyRecycling.UI
             if (winStatsLabel != null)
             {
                 winStatsLabel.text = puntaje >= 0
-                    ? "Vidas restantes: <color=#5CEAD8><b>" + lives + " / " + maxLives + "</b></color>    ·    Puntaje: <color=#5CEAD8><b>" + puntaje + "</b></color>"
-                    : "Vidas restantes: <color=#5CEAD8><b>" + lives + " / " + maxLives + "</b></color>    ·    Estado: <color=#5CEAD8><b>Zona Reciclada</b></color>";
+                    ? "Vidas restantes: <color=#E6BC73><b>" + lives + " / " + maxLives + "</b></color>    ·    Puntaje: <color=#E6BC73><b>" + puntaje + "</b></color>"
+                    : "Vidas restantes: <color=#E6BC73><b>" + lives + " / " + maxLives + "</b></color>    ·    Estado: <color=#7BC4A6><b>Zona Reciclada</b></color>";
             }
 
             bool hasNextPlayable = UILevelFlow.HasNextPlayableLevel(activeIdx);
@@ -319,8 +319,8 @@ namespace SneakyRecycling.UI
                 TrashItem[] remainingTrash = FindObjectsByType<TrashItem>(FindObjectsSortMode.None);
                 int leftCount = remainingTrash != null ? remainingTrash.Length : 0;
                 gameOverStatsLabel.text = puntaje >= 0
-                    ? "Vidas: <color=#FF6B6B><b>0 / 3</b></color>    ·    Puntaje: <color=#FF9999><b>" + puntaje + "</b></color>"
-                    : "Vidas: <color=#FF6B6B><b>0 / 3</b></color>    ·    Residuos pendientes: <color=#FF9999><b>" + leftCount + "</b></color>";
+                    ? "Vidas: <color=#E0524B><b>0 / 3</b></color>    ·    Puntaje: <color=#E6BC73><b>" + puntaje + "</b></color>"
+                    : "Vidas: <color=#E0524B><b>0 / 3</b></color>    ·    Residuos pendientes: <color=#E6BC73><b>" + leftCount + "</b></color>";
             }
 
             ClearSelection();
