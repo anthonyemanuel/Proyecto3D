@@ -36,6 +36,20 @@ public class PlayerController : MonoBehaviour
         ManejarMovimiento();
     }
 
+    /// <summary>
+    /// Restaura la inclinación vertical/lateral de la cámara al reaparecer tras un screamer.
+    /// </summary>
+    public void ResetearRotacionCamara()
+    {
+        rotacionXCamara = 0f;
+        velocidadVertical = Vector3.zero;
+        plataformaActual = null;
+        if (camaraTransform != null)
+        {
+            camaraTransform.localRotation = Quaternion.identity;
+        }
+    }
+
     void ManejarRotacionCamara()
     {
         if (camaraTransform == null) return;

@@ -75,6 +75,8 @@ namespace SneakyRecycling.UI
         private bool isTransitioning;
         private PendingAction pendingAction = PendingAction.None;
         private LevelModalOrigin levelModalOrigin = LevelModalOrigin.Pause;
+        private RectTransform panelAnimadoActual;
+        private float tiempoInicioAnimModal = -10f;
 
         private void Awake()
         {
@@ -160,9 +162,12 @@ namespace SneakyRecycling.UI
         {
             if (isTransitioning) return;
 
+            ActualizarAnimacionEntradaModal();
+
             if (!isEndStateOpen && monsterAI != null && monsterAI.JuegoTerminado)
             {
-                ShowGameOverWindow();
+                int pts = GameManager.Instance != null ? GameManager.Instance.PuntajeActual : -1;
+                ShowGameOverWindow(pts);
                 return;
             }
 
@@ -178,6 +183,10 @@ namespace SneakyRecycling.UI
                 }
                 return;
             }
+
+            // No abrir el menú de pausa mientras se reproduce el screamer o la transición de victoria
+            if (monsterAI != null && monsterAI.EnSecuenciaAtrapar) return;
+            if (GameManager.Instance != null && GameManager.Instance.NivelCompletado) return;
 
             if (UISettingsManager.WasEscapeOrPausePressed())
             {
@@ -266,16 +275,28 @@ namespace SneakyRecycling.UI
             if (panelNivelCompletado != null) panelNivelCompletado.SetActive(true);
 
             LevelCatalog.LevelEntry entry = UILevelFlow.GetActiveLevelEntry();
-            string levelName = entry != null ? ("NIVEL " + entry.levelNumber.ToString("00") + "  ·  " + entry.displayName.ToUpperInvariant()) : SceneManager.GetActiveScene().name.ToUpperInvariant();
+            string levelName = entry != null
+                ? ("NIVEL " + entry.levelNumber.ToString("00") + "  ·  " + entry.displayName.ToUpperInvariant() + "  —  COMPLETADO")
+                : "NIVEL 01  ·  MUSEO INUNDADO  —  COMPLETADO";
             if (winLevelLabel != null) winLevelLabel.text = levelName;
 
             int lives = monsterAI != null ? monsterAI.VidasActuales : 3;
             int maxLives = monsterAI != null ? monsterAI.vidasMaximas : 3;
+            GameManager gm = GameManager.Instance;
+            int reciclados = gm != null ? gm.BasurasRecicladas : 2;
+            int meta = gm != null ? gm.BasurasMetaNivel : 2;
+            int ptsFinal = puntaje >= 0 ? puntaje : (gm != null ? gm.PuntajeActual : reciclados * 10);
+            string tiempo = gm != null ? GameManager.FormatearTiempo(gm.TiempoPartida) : "00:00";
+            string rango = GameManager.ObtenerRango(lives, maxLives);
+
             if (winStatsLabel != null)
             {
-                winStatsLabel.text = puntaje >= 0
-                    ? "Vidas restantes: <color=#E6BC73><b>" + lives + " / " + maxLives + "</b></color>    ·    Puntaje: <color=#E6BC73><b>" + puntaje + "</b></color>"
-                    : "Vidas restantes: <color=#E6BC73><b>" + lives + " / " + maxLives + "</b></color>    ·    Estado: <color=#7BC4A6><b>Zona Reciclada</b></color>";
+                winStatsLabel.text =
+                    "Residuos: <color=#73F1A8><b>" + reciclados + " / " + meta + "</b></color>" +
+                    "    ·    Puntaje: <color=#E6BC73><b>" + ptsFinal + " pts</b></color>" +
+                    "    ·    Vidas: <color=#E6BC73><b>" + lives + " / " + maxLives + "</b></color>\n" +
+                    "Tiempo: <color=#EFE6D5><b>" + tiempo + "</b></color>" +
+                    "    ·    Evaluación: <color=#5CEAD8><b>RANGO " + rango + "</b></color>";
             }
 
             bool hasNextPlayable = UILevelFlow.HasNextPlayableLevel(activeIdx);
@@ -292,10 +313,11 @@ namespace SneakyRecycling.UI
             if (winNextNoticeLabel != null)
             {
                 winNextNoticeLabel.text = hasNextPlayable
-                    ? "El siguiente sector está desbloqueado y listo para comenzar."
-                    : "Aún no hay una escena de Nivel 2 agregada en Build Settings. Puedes repetir el nivel o volver al menú.";
+                    ? "¡Excelente trabajo reciclando bajo la tormenta! El siguiente sector está desbloqueado."
+                    : "¡Completaste el Nivel 1 limpiando la galería bajo la tormenta! Puedes repetir el nivel o volver al menú principal.";
             }
 
+            IniciarAnimacionEntradaModal(panelNivelCompletado);
             ClearSelection();
         }
 
@@ -311,19 +333,52 @@ namespace SneakyRecycling.UI
             if (panelGameOver != null) panelGameOver.SetActive(true);
 
             LevelCatalog.LevelEntry entry = UILevelFlow.GetActiveLevelEntry();
-            string levelName = entry != null ? ("NIVEL " + entry.levelNumber.ToString("00") + "  ·  " + entry.displayName.ToUpperInvariant()) : SceneManager.GetActiveScene().name.ToUpperInvariant();
+            string levelName = entry != null
+                ? ("NIVEL " + entry.levelNumber.ToString("00") + "  ·  " + entry.displayName.ToUpperInvariant() + "  —  DERROTA")
+                : "NIVEL 01  ·  MUSEO INUNDADO  —  DERROTA";
             if (gameOverLevelLabel != null) gameOverLevelLabel.text = levelName;
 
             if (gameOverStatsLabel != null)
             {
-                TrashItem[] remainingTrash = FindObjectsByType<TrashItem>(FindObjectsSortMode.None);
-                int leftCount = remainingTrash != null ? remainingTrash.Length : 0;
-                gameOverStatsLabel.text = puntaje >= 0
-                    ? "Vidas: <color=#E0524B><b>0 / 3</b></color>    ·    Puntaje: <color=#E6BC73><b>" + puntaje + "</b></color>"
-                    : "Vidas: <color=#E0524B><b>0 / 3</b></color>    ·    Residuos pendientes: <color=#E6BC73><b>" + leftCount + "</b></color>";
+                GameManager gm = GameManager.Instance;
+                int reciclados = gm != null ? gm.BasurasRecicladas : 0;
+                int meta = gm != null ? gm.BasurasMetaNivel : 2;
+                int ptsFinal = puntaje >= 0 ? puntaje : (gm != null ? gm.PuntajeActual : 0);
+                string tiempo = gm != null ? GameManager.FormatearTiempo(gm.TiempoPartida) : "00:00";
+
+                gameOverStatsLabel.text =
+                    "Vidas: <color=#E0524B><b>0 / 3</b></color>" +
+                    "    ·    Reciclados: <color=#E6BC73><b>" + reciclados + " / " + meta + "</b></color>\n" +
+                    "Puntaje: <color=#EFE6D5><b>" + ptsFinal + " pts</b></color>" +
+                    "    ·    Tiempo sobrevivido: <color=#EFE6D5><b>" + tiempo + "</b></color>";
             }
 
+            IniciarAnimacionEntradaModal(panelGameOver);
             ClearSelection();
+        }
+
+        private void IniciarAnimacionEntradaModal(GameObject panel)
+        {
+            panelAnimadoActual = panel != null ? panel.GetComponent<RectTransform>() : null;
+            tiempoInicioAnimModal = Time.unscaledTime;
+            if (pauseFadeGroup != null) pauseFadeGroup.alpha = 0f;
+            if (panelAnimadoActual != null) panelAnimadoActual.localScale = Vector3.one * 0.90f;
+        }
+
+        private void ActualizarAnimacionEntradaModal()
+        {
+            if (panelAnimadoActual == null) return;
+
+            float t = Mathf.Clamp01((Time.unscaledTime - tiempoInicioAnimModal) / 0.32f);
+            float ease = 1f - Mathf.Pow(1f - t, 3f);
+
+            if (pauseFadeGroup != null) pauseFadeGroup.alpha = ease;
+            panelAnimadoActual.localScale = Vector3.one * Mathf.Lerp(0.90f, 1.0f, ease);
+
+            if (t >= 1f)
+            {
+                panelAnimadoActual = null;
+            }
         }
 
         // ====== Pausa Estándar ======
