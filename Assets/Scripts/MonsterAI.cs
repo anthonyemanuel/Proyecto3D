@@ -66,6 +66,9 @@ public class MonsterAI : MonoBehaviour
     public static bool UsarGameOverExterno = false;
     public bool JuegoTerminado => juegoTerminado;
     public int VidasActuales => vidasActuales;
+    public bool EstaPersiguiendo => persiguiendo;
+    public bool EstaInvestigando => investigando;
+    public bool EnSecuenciaAtrapar => enSecuenciaAtrapar;
 
     // Texturas generadas para la interfaz y efectos de pantalla
     private Texture2D texVinetaRoja;

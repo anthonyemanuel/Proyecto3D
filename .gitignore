@@ -22,4 +22,6 @@
 /*.VC.db
 .vs/
 .gradle/
-ExportedObj/
+ExportedObj/Recordings/
+
+Recordings/
