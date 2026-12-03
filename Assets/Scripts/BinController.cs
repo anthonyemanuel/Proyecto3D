@@ -21,6 +21,7 @@ public class BinController : MonoBehaviour
 
     void Start()
     {
+        GameManager.AsegurarInstancia();
         colorTacho = ObtenerColorTacho(tipoAceptado);
         CrearEfectosVisualesTacho();
     }
@@ -78,17 +79,18 @@ public class BinController : MonoBehaviour
                             AudioSource.PlayClipAtPoint(sonidoDepositar, transform.position);
                         }
 
-                        // Sumamos los puntos
-                        if (GameManager.Instance != null)
-                        {
-                            GameManager.Instance.SumarPuntos(10);
-                        }
+                        // Registramos el reciclaje en GameManager (suma +10 pts y dispara Nivel 1 Completado al llegar a la meta)
+                        GameManager gm = GameManager.AsegurarInstancia();
+                        gm.RegistrarBasuraReciclada(10);
 
                         // Explosión de partículas brillantes de celebración y tarjeta estilizada del juego
                         DispararEfectoDeposito(true);
+                        string progresoTexto = gm.BasurasRecicladas >= gm.BasurasMetaNivel
+                            ? "¡Meta alcanzada (" + gm.BasurasRecicladas + " / " + gm.BasurasMetaNivel + ")! Completando Nivel 1..."
+                            : "Depositaste " + NombreTipoAmigable(itemBasura.tipoResiduo.ToString()) + "  ·  Progreso: " + gm.BasurasRecicladas + " / " + gm.BasurasMetaNivel + ".";
                         SneakyRecycling.UI.VidasHUDController.MostrarAvisoReciclaje(
                             "¡RECICLAJE CORRECTO!  +10 PTS",
-                            "Depositaste " + NombreTipoAmigable(itemBasura.tipoResiduo.ToString()) + " en el tacho de " + NombreTipoAmigable(tipoAceptado.ToString()) + ".",
+                            progresoTexto,
                             true
                         );
 

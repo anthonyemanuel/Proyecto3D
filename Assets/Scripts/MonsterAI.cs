@@ -19,12 +19,14 @@ public class MonsterAI : MonoBehaviour
     public float radioPatrulla = 8.0f;
     public float tiempoInvestigando = 3.0f;   // Segundos que investiga el último ruido
 
-    [Header("Sistema de Vidas y Atrapado")]
+    [Header("Sistema de Vidas, Atrapado y Screamer")]
     public int vidasMaximas = 3;
     public float distanciaAtrapar = 1.5f;
-    public float duracionSusto = 0.65f;       // Duración de la sacudida antes de reaparecer
+    public float duracionSusto = 1.25f;       // Duración del screamer cinematográfico antes de reaparecer / Game Over
     public float tiempoInmunidadRespawn = 2.5f;
-    public float intensidadSacudidaCamara = 0.18f;
+    public float intensidadSacudidaCamara = 0.22f;
+    public float zoomFovScreamer = 20f;
+    public float inclinacionMaxScreamer = 13f;
 
     [Header("Aura Visual de Pesadilla")]
     public Color colorAuraPatrulla = new Color(0.18f, 0.78f, 1.0f, 1f);
@@ -53,15 +55,24 @@ public class MonsterAI : MonoBehaviour
     private Vector3 posicionInicialMonstruo;
     private PlayerPickup playerPickup;
     private CharacterController playerController;
+    private PlayerController playerControllerScript;
+    private MonsterSonido monsterSonido;
     private Transform camaraJugador;
+    private Camera camaraComp;
     private Vector3 posLocalOriginalCamara;
+    private Quaternion rotLocalOriginalCamara = Quaternion.identity;
+    private float fovOriginalCamara = 60f;
     private bool camaraInicializada = false;
 
     private bool enSecuenciaAtrapar = false;
+    private float tiempoInicioScreamer = 0f;
     private float tiempoFinSecuenciaAtrapar = 0f;
     private float tiempoFinInmunidad = 0f;
     private float tiempoCartelAtrapar = 0f;
     private float intensidadFlashRojo = 0f;
+    private float alphaNegroScreamer = 0f;
+    private Vector3 direccionScreamerXZ = Vector3.forward;
+    private float alturaCaraMonstruo = 1.25f;
     private bool juegoTerminado = false;
 
     public static bool UsarGameOverExterno = false;
@@ -128,11 +139,11 @@ public class MonsterAI : MonoBehaviour
             rotacionInicialJugador = jugador.rotation;
             playerPickup = jugador.GetComponent<PlayerPickup>();
             playerController = jugador.GetComponent<CharacterController>();
+            playerControllerScript = jugador.GetComponent<PlayerController>();
 
-            PlayerController ctrl = jugador.GetComponent<PlayerController>();
-            if (ctrl != null && ctrl.camaraTransform != null)
+            if (playerControllerScript != null && playerControllerScript.camaraTransform != null)
             {
-                camaraJugador = ctrl.camaraTransform;
+                camaraJugador = playerControllerScript.camaraTransform;
             }
             else if (Camera.main != null)
             {
@@ -142,14 +153,20 @@ public class MonsterAI : MonoBehaviour
             if (camaraJugador != null)
             {
                 posLocalOriginalCamara = camaraJugador.localPosition;
+                rotLocalOriginalCamara = camaraJugador.localRotation;
+                camaraComp = camaraJugador.GetComponent<Camera>();
+                if (camaraComp != null) fovOriginalCamara = camaraComp.fieldOfView;
                 camaraInicializada = true;
             }
         }
 
+        monsterSonido = GetComponent<MonsterSonido>();
+        duracionSusto = Mathf.Max(duracionSusto, 1.25f);
         intensidadLuzPatrulla = Mathf.Min(intensidadLuzPatrulla, 0.70f);
         intensidadLuzPersecucion = Mathf.Min(intensidadLuzPersecucion, 2.0f);
         CrearTexturasEfectos();
         CrearAuraPesadilla();
+        GameManager.AsegurarInstancia();
         SneakyRecycling.UI.VidasHUDController.AsegurarInstancia(this);
         GenerarNuevoPuntoPatrulla();
     }
@@ -176,20 +193,25 @@ public class MonsterAI : MonoBehaviour
             intensidadFlashRojo = Mathf.MoveTowards(intensidadFlashRojo, 0f, Time.deltaTime * 0.75f);
         }
 
-        // Si está en plena secuencia de susto/atrapado, esperar a que termine para hacer respawn
+        // Si está en plena secuencia de screamer/atrapado, ejecutar la animación cinematográfica de cámara + monstruo
         if (enSecuenciaAtrapar)
         {
-            ActualizarAuraPesadilla();
-            Vector3 dirMirar = jugador.position - transform.position;
-            dirMirar.y = 0f;
-            if (dirMirar.sqrMagnitude > 0.01f)
-            {
-                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dirMirar), Time.deltaTime * 10f);
-            }
+            ActualizarSecuenciaScreamer();
 
             if (Time.time >= tiempoFinSecuenciaAtrapar)
             {
                 FinalizarSecuenciaAtrapar();
+            }
+            return;
+        }
+
+        // Si el nivel ya se completó, detener persecución
+        if (GameManager.Instance != null && GameManager.Instance.NivelCompletado)
+        {
+            if (agente.isOnNavMesh)
+            {
+                agente.isStopped = true;
+                agente.velocity = Vector3.zero;
             }
             return;
         }
@@ -284,30 +306,152 @@ public class MonsterAI : MonoBehaviour
     {
         if (!camaraInicializada || camaraJugador == null) return;
 
-        // Sacudida de cámara (Camera Shake) cuando el monstruo te atrapa
+        // Screamer cinematográfico: giro forzado a la cara del monstruo + zoom FOV + sacudida + inclinación Dutch-angle
         if (enSecuenciaAtrapar && !juegoTerminado)
         {
-            Vector3 sacudida = Random.insideUnitSphere * intensidadSacudidaCamara;
+            float dur = Mathf.Max(0.1f, duracionSusto);
+            float p = Mathf.Clamp01((Time.time - tiempoInicioScreamer) / dur);
+
+            // Punto exacto de la cara/pecho del monstruo frente al jugador
+            Vector3 objetivoCara = transform.position + Vector3.up * alturaCaraMonstruo;
+            Vector3 dirACara = objetivoCara - camaraJugador.position;
+            if (dirACara.sqrMagnitude > 0.001f)
+            {
+                Quaternion rotMirar = Quaternion.LookRotation(dirACara.normalized, Vector3.up);
+                // Oscilación agresiva en roll (inclinación lateral) y cabeceo tipo película de terror
+                float roll = Mathf.Sin(Time.time * 34f) * inclinacionMaxScreamer * (1f - p * 0.25f);
+                float pitchExtra = Mathf.Cos(Time.time * 42f) * 3.8f;
+                Quaternion rotScreamer = rotMirar * Quaternion.Euler(pitchExtra, 0f, roll);
+                camaraJugador.rotation = Quaternion.Slerp(camaraJugador.rotation, rotScreamer, Mathf.Clamp01(Time.deltaTime * 28f));
+            }
+
+            // Sacudida visceral multi-eje (más violenta al inicio y en el clímax)
+            float fuerza = intensidadSacudidaCamara * (0.65f + 0.55f * Mathf.Sin(p * Mathf.PI));
+            Vector3 sacudida = new Vector3(
+                Mathf.Sin(Time.time * 68f) * fuerza,
+                Mathf.Cos(Time.time * 82f) * fuerza * 0.85f,
+                Mathf.Sin(Time.time * 54f) * fuerza * 0.35f
+            );
             camaraJugador.localPosition = posLocalOriginalCamara + sacudida;
+
+            // Zoom agresivo de FOV (acercamiento rápido a la cara del monstruo)
+            if (camaraComp != null)
+            {
+                float zoomCurve = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(p * 3.2f));
+                float pulsoFov = Mathf.Sin(Time.time * 45f) * 2.4f;
+                float fovObjetivo = Mathf.Max(30f, fovOriginalCamara - zoomFovScreamer * zoomCurve + pulsoFov);
+                camaraComp.fieldOfView = Mathf.Lerp(camaraComp.fieldOfView, fovObjetivo, Time.deltaTime * 24f);
+            }
+        }
+        else if (!juegoTerminado)
+        {
+            camaraJugador.localPosition = Vector3.Lerp(camaraJugador.localPosition, posLocalOriginalCamara, Time.deltaTime * 15f);
+            if (camaraComp != null && Mathf.Abs(camaraComp.fieldOfView - fovOriginalCamara) > 0.05f)
+            {
+                camaraComp.fieldOfView = Mathf.Lerp(camaraComp.fieldOfView, fovOriginalCamara, Time.deltaTime * 12f);
+            }
+        }
+    }
+
+    private void ActualizarSecuenciaScreamer()
+    {
+        ActualizarAuraPesadilla();
+
+        float dur = Mathf.Max(0.1f, duracionSusto);
+        float p = Mathf.Clamp01((Time.time - tiempoInicioScreamer) / dur);
+
+        // Embestida del monstruo directamente hacia la cámara (de 1.75m hasta 0.92m con vibración feroz)
+        float distFrente = Mathf.Lerp(1.75f, 0.92f, 1f - Mathf.Pow(1f - Mathf.Clamp01(p * 2.2f), 3f));
+        float temblorLat = Mathf.Sin(Time.time * 46f) * 0.09f;
+        float saltoFuria = Mathf.Abs(Mathf.Sin(Time.time * 24f)) * 0.14f;
+
+        Vector3 lateral = Vector3.Cross(Vector3.up, direccionScreamerXZ).normalized;
+        Vector3 posOjos = camaraJugador != null ? camaraJugador.position : (jugador.position + Vector3.up * 1.35f);
+        float baseY = posOjos.y - alturaCaraMonstruo - 0.08f + saltoFuria;
+
+        transform.position = new Vector3(
+            posOjos.x + direccionScreamerXZ.x * distFrente + lateral.x * temblorLat,
+            baseY,
+            posOjos.z + direccionScreamerXZ.z * distFrente + lateral.z * temblorLat
+        );
+
+        Vector3 dirAlJugador = posOjos - transform.position;
+        dirAlJugador.y = 0f;
+        if (dirAlJugador.sqrMagnitude > 0.001f)
+        {
+            transform.rotation = Quaternion.LookRotation(dirAlJugador.normalized, Vector3.up);
+        }
+
+        // Iluminación estroboscópica carmesí directa sobre la cara del monstruo durante el screamer
+        if (luzAura != null)
+        {
+            float estrobo = 0.5f + 0.5f * Mathf.Sin(Time.time * 52f);
+            luzAura.color = Color.Lerp(colorAuraPersecucion, new Color(1f, 0.72f, 0.65f, 1f), estrobo * 0.35f);
+            luzAura.intensity = Mathf.Lerp(3.8f, 6.8f, estrobo);
+            luzAura.range = 8.5f;
+        }
+
+        // Pulso de flash rojo y corte brusco a negro en los últimos 0.20s
+        intensidadFlashRojo = Mathf.Lerp(0.85f, 0.45f, p) + 0.25f * Mathf.Abs(Mathf.Sin(Time.time * 36f));
+        if (p > 0.82f)
+        {
+            alphaNegroScreamer = Mathf.Clamp01((p - 0.82f) / 0.16f);
         }
         else
         {
-            camaraJugador.localPosition = Vector3.Lerp(camaraJugador.localPosition, posLocalOriginalCamara, Time.deltaTime * 15f);
+            alphaNegroScreamer = 0f;
         }
     }
 
     private void IniciarSecuenciaAtrapar()
     {
         enSecuenciaAtrapar = true;
+        tiempoInicioScreamer = Time.time;
         tiempoFinSecuenciaAtrapar = Time.time + duracionSusto;
         vidasActuales = Mathf.Max(0, vidasActuales - 1);
         intensidadFlashRojo = 1.0f;
-        tiempoCartelAtrapar = Time.time + 3.0f;
+        alphaNegroScreamer = 0f;
+        tiempoCartelAtrapar = vidasActuales > 0 ? (Time.time + duracionSusto + 2.8f) : 0f;
+
+        // Bloquear controles del jugador durante el screamer para que la cámara haga el giro dramático limpio
+        if (playerControllerScript != null) playerControllerScript.enabled = false;
+        if (playerPickup != null)
+        {
+            if (playerPickup.basuraEnMano != null)
+            {
+                playerPickup.SoltarBasura();
+            }
+            playerPickup.enabled = false;
+        }
+
+        // Calcular altura aproximada de la cara del monstruo para encuadrarlo perfecto en pantalla
+        if (rendererMonstruo != null)
+        {
+            Bounds b = rendererMonstruo.bounds;
+            alturaCaraMonstruo = Mathf.Clamp((b.max.y - transform.position.y) * 0.74f, 0.65f, 1.85f);
+        }
+
+        // Dirección horizontal del screamer (desde el jugador hacia donde llegó el monstruo)
+        Vector3 dir = transform.position - jugador.position;
+        dir.y = 0f;
+        if (dir.sqrMagnitude < 0.01f) dir = jugador.forward;
+        direccionScreamerXZ = dir.normalized;
+
+        // Girar el cuerpo del jugador hacia el monstruo para que el giro de cámara sea natural
+        jugador.rotation = Quaternion.LookRotation(direccionScreamerXZ, Vector3.up);
 
         if (agente.isOnNavMesh)
         {
             agente.isStopped = true;
             agente.velocity = Vector3.zero;
+        }
+        agente.updatePosition = false;
+        agente.updateRotation = false;
+
+        // Disparar audio 2D del screamer a máximo impacto
+        if (monsterSonido != null)
+        {
+            monsterSonido.ReproducirScreamer();
         }
 
         // Gran salpicadura al momento del ataque
@@ -317,27 +461,33 @@ public class MonsterAI : MonoBehaviour
             detectorAgua.EmitirSalpicaduraExterna(transform.position, true);
         }
 
-        // Hacer que el jugador suelte la basura que lleva en la mano
-        if (playerPickup != null && playerPickup.basuraEnMano != null)
-        {
-            playerPickup.SoltarBasura();
-        }
-
-        Debug.Log("¡El monstruo te atrapó! Vidas restantes: " + vidasActuales);
+        Debug.Log("¡SCREAMER! El monstruo te atrapó. Vidas restantes: " + vidasActuales);
     }
 
     private void FinalizarSecuenciaAtrapar()
     {
         enSecuenciaAtrapar = false;
+        alphaNegroScreamer = 0f;
+        intensidadFlashRojo = 0f;
 
+        // Restaurar cámara limpia (posición, rotación y FOV originales)
         if (camaraInicializada && camaraJugador != null)
         {
             camaraJugador.localPosition = posLocalOriginalCamara;
+            camaraJugador.localRotation = rotLocalOriginalCamara;
+            if (camaraComp != null) camaraComp.fieldOfView = fovOriginalCamara;
         }
 
-        // Si se quedó sin vidas, activar pantalla de Game Over
+        // Restaurar control del NavMeshAgent y devolver al monstruo sobre el NavMesh
+        agente.updatePosition = true;
+        agente.updateRotation = true;
+        agente.Warp(PuntoValido(posicionInicialMonstruo));
+        ultimaPosicionSinPared = transform.position;
+
+        // Si se quedó sin vidas (perdió las 3 vidas), activar Game Over elaborado
         if (vidasActuales <= 0)
         {
+            GameManager.AsegurarInstancia().CongelarTiempoPorDerrota();
             juegoTerminado = true;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -351,23 +501,25 @@ public class MonsterAI : MonoBehaviour
         jugador.rotation = rotacionInicialJugador;
         if (playerController != null) playerController.enabled = true;
 
+        if (playerControllerScript != null)
+        {
+            playerControllerScript.ResetearRotacionCamara();
+            playerControllerScript.enabled = true;
+        }
+        if (playerPickup != null)
+        {
+            playerPickup.enabled = true;
+        }
+
         detectorAgua.estaEnAgua = false;
         persiguiendo = false;
         investigando = false;
         tiempoFinInmunidad = Time.time + tiempoInmunidadRespawn;
 
-        // Reanudar al monstruo y alejarlo si estaba muy cerca de la zona inicial
         if (agente.isOnNavMesh)
         {
             agente.isStopped = false;
             agente.speed = velocidadTranquilo;
-
-            if (Vector3.Distance(transform.position, posicionInicialJugador) < 6.0f)
-            {
-                agente.Warp(PuntoValido(posicionInicialMonstruo));
-                ultimaPosicionSinPared = transform.position;
-            }
-
             GenerarNuevoPuntoPatrulla();
         }
     }
@@ -746,6 +898,15 @@ public class MonsterAI : MonoBehaviour
             Color prev = GUI.color;
             GUI.color = new Color(1f, 0.08f, 0.08f, Mathf.Clamp01(alphaVineta));
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), texVinetaRoja, ScaleMode.StretchToFill);
+            GUI.color = prev;
+        }
+
+        // Corte dramático a negro al final del screamer antes del respawn o pantalla de Game Over
+        if (alphaNegroScreamer > 0.01f && texFondoHUD != null)
+        {
+            Color prev = GUI.color;
+            GUI.color = new Color(0.02f, 0.01f, 0.01f, Mathf.Clamp01(alphaNegroScreamer));
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), texFondoHUD);
             GUI.color = prev;
         }
 

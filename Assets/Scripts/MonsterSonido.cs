@@ -46,6 +46,7 @@ public class MonsterSonido : MonoBehaviour
     public int ParedesEntreMedio { get; private set; }
 
     private AudioSource fuente;
+    private AudioSource fuenteScreamer;
     private AudioLowPassFilter filtroPasoBajo;
     private Transform jugador;
     private DetectorAgua detectorAgua;
@@ -71,6 +72,16 @@ public class MonsterSonido : MonoBehaviour
             fuente.loop = false;
             fuente.clip = null;
         }
+
+        // Fuente 2D exclusiva para el impacto del screamer (sin atenuación ni oclusión por paredes)
+        fuenteScreamer = gameObject.AddComponent<AudioSource>();
+        fuenteScreamer.playOnAwake = false;
+        fuenteScreamer.loop = false;
+        fuenteScreamer.spatialBlend = 0f;
+        fuenteScreamer.bypassEffects = true;
+        fuenteScreamer.bypassListenerEffects = true;
+        fuenteScreamer.volume = 1f;
+
         ConfigurarAudio3D();
     }
 
@@ -155,6 +166,42 @@ public class MonsterSonido : MonoBehaviour
         last.outTangent = 0f;
         curva.MoveKey(curva.length - 1, last);
         return curva;
+    }
+
+    /// <summary>
+    /// Dispara el golpe sonoro 2D del screamer cuando el monstruo atrapa al jugador.
+    /// Evita duplicar el sonido normal de atrapado en el mismo ataque.
+    /// </summary>
+    public void ReproducirScreamer()
+    {
+        yaAtrapo = true;
+        if (fuente != null) fuente.Stop();
+
+        if (fuenteScreamer != null)
+        {
+            fuenteScreamer.Stop();
+            fuenteScreamer.pitch = 1.0f;
+            if (sonidoAtrapar != null)
+            {
+                fuenteScreamer.PlayOneShot(sonidoAtrapar, Mathf.Clamp01(volumenAtrapar));
+            }
+            if (sonidoGrito != null)
+            {
+                fuenteScreamer.pitch = 1.08f;
+                fuenteScreamer.PlayOneShot(sonidoGrito, Mathf.Clamp01(volumenGrito * 0.65f));
+            }
+            else if (sonidoRugido != null)
+            {
+                fuenteScreamer.pitch = 1.12f;
+                fuenteScreamer.PlayOneShot(sonidoRugido, Mathf.Clamp01(volumen * 0.65f));
+            }
+        }
+        else if (fuente != null && sonidoAtrapar != null)
+        {
+            fuente.PlayOneShot(sonidoAtrapar, volumenAtrapar);
+        }
+
+        ElegirSiguienteSonido();
     }
 
     public float CalcularFactorDistancia(float distancia)

@@ -57,6 +57,17 @@ namespace SneakyRecycling.UI
         private float tiempoInicioReciclaje = -10f;
         private bool reciclajeUltimoCorrecto = true;
 
+        // Tarjeta compacta de objetivo del nivel (RESIDUOS: 0 / 2) debajo del HUD de vidas
+        private CanvasGroup objetivoGroup;
+        private Image objetivoOutlineImage;
+        private Image objetivoLeftBarImage;
+        private TMP_Text objetivoCountText;
+        private int recicladosPrevios = -1;
+
+        // Ventana de victoria de respaldo si una escena no tuviera UI_MenuJuego
+        private GameObject fallbackWinRoot;
+        private TMP_Text fallbackWinStatsText;
+
         private Sprite spriteTarjeta;
         private Sprite spriteBorde;
         private Sprite spriteCorazonLleno;
@@ -135,17 +146,80 @@ namespace SneakyRecycling.UI
                 if (monsterAI == null) return;
             }
 
-            bool ocultarHUD = Time.timeScale <= 0.01f || monsterAI.JuegoTerminado;
+            bool ocultarHUD = Time.timeScale <= 0.01f
+                || monsterAI.JuegoTerminado
+                || monsterAI.EnSecuenciaAtrapar;
+
             if (vidasGroup != null)
             {
                 float objetivoAlpha = ocultarHUD ? 0f : 1f;
                 vidasGroup.alpha = Mathf.MoveTowards(vidasGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * 10f);
             }
+            if (objetivoGroup != null)
+            {
+                float objetivoAlpha = ocultarHUD ? 0f : 1f;
+                objetivoGroup.alpha = Mathf.MoveTowards(objetivoGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * 10f);
+            }
 
             SincronizarVidas(inmediato: false);
+            ActualizarObjetivoReciclaje();
             ActualizarAnimacionesVidas();
             ActualizarAvisoAtrapar(ocultarHUD);
             ActualizarAvisoReciclaje(ocultarHUD);
+        }
+
+        private void ActualizarObjetivoReciclaje()
+        {
+            if (objetivoCountText == null) return;
+
+            GameManager gm = GameManager.Instance;
+            int reciclados = gm != null ? gm.BasurasRecicladas : 0;
+            int meta = gm != null ? gm.BasurasMetaNivel : 2;
+            if (reciclados == recicladosPrevios) return;
+            recicladosPrevios = reciclados;
+
+            bool cumplido = reciclados >= meta;
+            objetivoCountText.text = reciclados + " / " + meta;
+            objetivoCountText.color = cumplido ? SuccessBrightColor : AccentGoldColor;
+
+            if (objetivoLeftBarImage != null)
+                objetivoLeftBarImage.color = cumplido ? SuccessAccentColor : AccentGoldColor;
+            if (objetivoOutlineImage != null)
+                objetivoOutlineImage.color = cumplido ? new Color(SuccessAccentColor.r, SuccessAccentColor.g, SuccessAccentColor.b, 0.85f) : OutlineBronzeColor;
+        }
+
+        /// <summary>
+        /// Muestra una pantalla estilizada de Nivel 1 Completado si no existe MenuPausaJuegoController en la escena.
+        /// </summary>
+        public static void MostrarFallbackNivelCompletado(int puntaje)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null) ctrl.ActivarFallbackVictoria(puntaje);
+        }
+
+        private void ActivarFallbackVictoria(int puntaje)
+        {
+            if (fallbackWinRoot == null) return;
+
+            GameManager gm = GameManager.Instance;
+            int lives = monsterAI != null ? monsterAI.VidasActuales : 3;
+            int maxLives = monsterAI != null ? monsterAI.vidasMaximas : 3;
+            int rec = gm != null ? gm.BasurasRecicladas : 2;
+            int meta = gm != null ? gm.BasurasMetaNivel : 2;
+            string tiempo = gm != null ? GameManager.FormatearTiempo(gm.TiempoPartida) : "00:00";
+            string rango = GameManager.ObtenerRango(lives, maxLives);
+
+            if (fallbackWinStatsText != null)
+            {
+                fallbackWinStatsText.text =
+                    "Residuos: <color=#73F1A8><b>" + rec + " / " + meta + "</b></color>  ·  Puntaje: <color=#E6BC73><b>" + puntaje + " pts</b></color>\n" +
+                    "Vidas: <color=#E6BC73><b>" + lives + " / " + maxLives + "</b></color>  ·  Tiempo: <b>" + tiempo + "</b>  ·  <color=#5CEAD8><b>RANGO " + rango + "</b></color>";
+            }
+
+            Time.timeScale = 0f;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            fallbackWinRoot.SetActive(true);
         }
 
         /// <summary>
@@ -669,6 +743,114 @@ namespace SneakyRecycling.UI
                 new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(12f, -13f), new Vector2(-56f, 24f),
                 "Residuo clasificado correctamente  ·  +10 puntos", 14.5f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Left);
+
+            // --- 4. PÍLDORA COMPACTA DE OBJETIVO DE RECICLAJE (RESIDUOS: 0 / 2) BAJO EL HUD DE VIDAS ---
+            GameObject objCard = new GameObject("HUD_ObjetivoReciclaje");
+            objCard.transform.SetParent(parentCanvas, false);
+            RectTransform objRt = objCard.AddComponent<RectTransform>();
+            objRt.anchorMin = new Vector2(1f, 1f);
+            objRt.anchorMax = new Vector2(1f, 1f);
+            objRt.pivot = new Vector2(1f, 1f);
+            objRt.anchoredPosition = new Vector2(-28f, -96f);
+            objRt.sizeDelta = new Vector2(anchoPanel, 42f);
+
+            objetivoGroup = objCard.AddComponent<CanvasGroup>();
+            objetivoGroup.interactable = false;
+            objetivoGroup.blocksRaycasts = false;
+
+            Image objBg = objCard.AddComponent<Image>();
+            objBg.sprite = spriteTarjeta;
+            objBg.type = Image.Type.Sliced;
+            objBg.color = BgNormalColor;
+            objBg.raycastTarget = false;
+
+            GameObject objOut = new GameObject("Outline");
+            objOut.transform.SetParent(objCard.transform, false);
+            RectTransform objOutRt = objOut.AddComponent<RectTransform>();
+            objOutRt.anchorMin = Vector2.zero;
+            objOutRt.anchorMax = Vector2.one;
+            objOutRt.offsetMin = Vector2.zero;
+            objOutRt.offsetMax = Vector2.zero;
+            objetivoOutlineImage = objOut.AddComponent<Image>();
+            objetivoOutlineImage.sprite = spriteBorde;
+            objetivoOutlineImage.type = Image.Type.Sliced;
+            objetivoOutlineImage.color = OutlineBronzeColor;
+            objetivoOutlineImage.raycastTarget = false;
+
+            GameObject objBar = new GameObject("LeftBar");
+            objBar.transform.SetParent(objCard.transform, false);
+            RectTransform objBarRt = objBar.AddComponent<RectTransform>();
+            objBarRt.anchorMin = new Vector2(0f, 0.5f);
+            objBarRt.anchorMax = new Vector2(0f, 0.5f);
+            objBarRt.pivot = new Vector2(0.5f, 0.5f);
+            objBarRt.anchoredPosition = new Vector2(14f, 0f);
+            objBarRt.sizeDelta = new Vector2(4.5f, 24f);
+            objetivoLeftBarImage = objBar.AddComponent<Image>();
+            objetivoLeftBarImage.color = AccentGoldColor;
+            objetivoLeftBarImage.raycastTarget = false;
+
+            TMP_Text objLbl = CrearTextoTMP("LabelResiduos", objCard.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(28f, 0f), new Vector2(150f, 24f),
+                "RESIDUOS NIVEL 1", 12.5f, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Left);
+            objLbl.characterSpacing = 2.2f;
+
+            int metaInicial = GameManager.Instance != null ? GameManager.Instance.BasurasMetaNivel : 2;
+            objetivoCountText = CrearTextoTMP("CountResiduos", objCard.transform,
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(-18f, 0f), new Vector2(72f, 24f),
+                "0 / " + metaInicial, 15.5f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Right);
+
+            // --- 5. VENTANA DE VICTORIA DE RESPALDO (solo si la escena no tiene MenuPausaJuegoController) ---
+            fallbackWinRoot = new GameObject("HUD_VictoriaFallback");
+            fallbackWinRoot.transform.SetParent(parentCanvas, false);
+            RectTransform fwRt = fallbackWinRoot.AddComponent<RectTransform>();
+            fwRt.anchorMin = Vector2.zero;
+            fwRt.anchorMax = Vector2.one;
+            fwRt.offsetMin = Vector2.zero;
+            fwRt.offsetMax = Vector2.zero;
+            Image fwDim = fallbackWinRoot.AddComponent<Image>();
+            fwDim.color = new Color(0.03f, 0.025f, 0.02f, 0.84f);
+
+            GameObject fwCard = new GameObject("Card");
+            fwCard.transform.SetParent(fallbackWinRoot.transform, false);
+            RectTransform fwcRt = fwCard.AddComponent<RectTransform>();
+            fwcRt.anchorMin = new Vector2(0.5f, 0.5f);
+            fwcRt.anchorMax = new Vector2(0.5f, 0.5f);
+            fwcRt.sizeDelta = new Vector2(680f, 340f);
+            Image fwcBg = fwCard.AddComponent<Image>();
+            fwcBg.sprite = spriteTarjeta;
+            fwcBg.type = Image.Type.Sliced;
+            fwcBg.color = BgNormalColor;
+
+            GameObject fwOut = new GameObject("Outline");
+            fwOut.transform.SetParent(fwCard.transform, false);
+            RectTransform fwoRt = fwOut.AddComponent<RectTransform>();
+            fwoRt.anchorMin = Vector2.zero;
+            fwoRt.anchorMax = Vector2.one;
+            fwoRt.offsetMin = Vector2.zero;
+            fwoRt.offsetMax = Vector2.zero;
+            Image fwoImg = fwOut.AddComponent<Image>();
+            fwoImg.sprite = spriteBorde;
+            fwoImg.type = Image.Type.Sliced;
+            fwoImg.color = AccentGoldColor;
+
+            CrearTextoTMP("Eyebrow", fwCard.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -34f), new Vector2(560f, 24f),
+                "MISIÓN CUMPLIDA  ·  NIVEL 01 COMPLETADO", 14f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Center);
+
+            CrearTextoTMP("Title", fwCard.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -74f), new Vector2(580f, 48f),
+                "¡NIVEL 1 COMPLETADO!", 36f, FontStyles.Bold, SuccessBrightColor, TextAlignmentOptions.Center);
+
+            fallbackWinStatsText = CrearTextoTMP("Stats", fwCard.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -18f), new Vector2(580f, 92f),
+                "", 18f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Center);
+
+            fallbackWinRoot.SetActive(false);
         }
 
         private Transform ObtenerOCrearCanvasHUD()
