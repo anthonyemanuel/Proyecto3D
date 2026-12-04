@@ -119,6 +119,9 @@ public class ProgresionFasesController : MonoBehaviour
 
         // 7. Preparar el Portal de Escape en el balcón superior del 4.º Nivel (se ilumina al abrir Fase Final)
         ConstruirPortalEscapeFinal();
+
+        // 8. Colocar los 4 pergaminos interactivos elaborados (Fase 1 en plataforma; Fases 2, 3 y Final en pared)
+        CrearPergaminosPorFase();
     }
 
     private void Update()
@@ -209,22 +212,36 @@ public class ProgresionFasesController : MonoBehaviour
         // Mostrar la notificación cinematográfica con el diseño oficial de César
         if (nuevaFase == 2)
         {
+            // Trasladar al monstruo a la Gran Galería Central en modo cauteloso (menos agresivo y más lento)
+            if (monsterAI == null) monsterAI = FindFirstObjectByType<MonsterAI>();
+            if (monsterAI != null)
+            {
+                monsterAI.ConfigurarFaseMonstruo(2, new Vector3(5.2f, 0.85f, 20.2f), agresivo: false);
+            }
+
             SneakyRecycling.UI.VidasHUDController.MostrarBannerFaseDesbloqueada(
                 "PROGRESO DEL MUSEO  ·  BARRERA 01 DESACTIVADA",
                 "¡FASE 2 HABILITADA!",
-                "Paso hacia la Sala Noreste y Gran Galería Central abierto · Recicla 3 residuos más.",
+                "Paso hacia la Galería Central abierto · El guardián merodea con calma: recicla 3 residuos.",
                 esFaseFinal: false,
                 duracion: 5.0f
             );
         }
         else if (nuevaFase == 3)
         {
+            // Trasladar al monstruo a la Arena en modo AGRESIVO (rápido, oído total y persecución intensa)
+            if (monsterAI == null) monsterAI = FindFirstObjectByType<MonsterAI>();
+            if (monsterAI != null)
+            {
+                monsterAI.ConfigurarFaseMonstruo(3, new Vector3(7.74f, 0.85f, -3.96f), agresivo: true);
+            }
+
             SneakyRecycling.UI.VidasHUDController.MostrarBannerFaseDesbloqueada(
                 "PROGRESO DEL MUSEO  ·  BARRERA 02 DESACTIVADA",
                 "¡FASE 3 HABILITADA!",
-                "Entrada a la Arena del Monstruo habilitada · Recicla los 3 residuos esquivando el agua.",
+                "Arena del Monstruo abierta · ¡El guardián ahora está furioso y veloz! Evita el agua.",
                 esFaseFinal: false,
-                duracion: 5.0f
+                duracion: 5.2f
             );
         }
         else if (nuevaFase >= 4)
@@ -254,6 +271,9 @@ public class ProgresionFasesController : MonoBehaviour
 
         Transform cont = new GameObject("PlataformasApoyo_Fases").transform;
         cont.SetParent(contenedorFases, false);
+
+        // Fase 1: pedestal lateral junto a Cube (25) para el Pergamino de Fase 1 (sin tapar el salto hacia Cube 26)
+        CrearPlataformaSegura(cont, "PlatPergamino_F1", new Vector3(-23.62f, 1.13f, -31.35f), new Vector3(0.92f, 0.08f, 0.92f), matBase);
 
         // Fase 1: muelle limpio frente a la Barrera 1 (llega hasta Z=33.1 alineado con la abertura izquierda)
         CrearPlataformaSegura(cont, "PlatTacho_F1_Papel", new Vector3(16.4f, 1.10f, 30.3f), new Vector3(2.2f, 0.16f, 5.6f), matBase);
@@ -723,5 +743,95 @@ public class ProgresionFasesController : MonoBehaviour
             portalFinalRoot.SetActive(true);
             if (portalParticulas != null) portalParticulas.Play();
         }
+    }
+
+    // ==================== 7. PERGAMINOS INTERACTIVOS POR FASE ====================
+
+    private void CrearPergaminosPorFase()
+    {
+        Transform cont = new GameObject("Pergaminos_Fases").transform;
+        cont.SetParent(contenedorFases, false);
+
+        // FASE 1: En atril sobre la plataforma inicial junto a Cube (25), mirando directo al jugador (-X)
+        CrearUnPergamino(
+            cont,
+            "Pergamino_Fase1",
+            new Vector3(-23.62f, 1.17f, -31.35f),
+            Quaternion.Euler(0f, -90f, 0f),
+            "REGISTRO DEL MUSEO  ·  FASE 01",
+            "EL CORREDOR DEL ÁCIDO",
+            "La tormenta fracturó los depósitos químicos del ala oeste. El líquido verde bajo las plataformas es ácido corrosivo: caer en él te costará una vida. Administra tu resistencia al correr (Shift) y calcula cada salto.",
+            "QUÉ DEBES HACER:\n• Salta por las plataformas aéreas hasta llegar a la gran plataforma norte.\n• Atrapa y deposita 2 residuos (Orgánico y Papel) en sus tachos usando [ E ].\n• Al completarlos, desactivarás la Barrera 1 para abrir la Fase 2.",
+            "[ E ]  LEER PERGAMINO · FASE 1",
+            montarEnAtril: true,
+            radio: 3.1f
+        );
+
+        // FASE 2: Colgado en la pared Paredes/Cube (13) de la Sala Noreste frente a PuenteNoreste_1 (+X)
+        CrearUnPergamino(
+            cont,
+            "Pergamino_Fase2",
+            new Vector3(19.46f, 2.25f, 24.20f),
+            Quaternion.Euler(0f, 90f, 0f),
+            "REGISTRO DEL MUSEO  ·  FASE 02",
+            "LA GRAN GALERÍA INUNDADA",
+            "Has dejado atrás el ácido, pero el guardián ya merodea por la Galería Central. Aquí todavía es menos agresivo y más lento: solo oye salpicaduras cercanas y podrás escapar a una plataforma usando tu resistencia (Shift).",
+            "QUÉ DEBES HACER:\n• Recolecta 3 residuos (Orgánico, Papel y Plástico) entre la Sala Noreste, la Galería y la Sala Sur-Oeste.\n• Los 3 tachos están dispersos: fíjate en su símbolo luminoso.\n• Al completar los 3, caerá la Barrera 2 hacia la Arena del Monstruo.",
+            "[ E ]  LEER PERGAMINO · FASE 2",
+            montarEnAtril: false,
+            radio: 3.6f
+        );
+
+        // FASE 3: Colgado en la pared Paredes/Cube (23) justo frente a la entrada de la Arena tras Barrera 2 (-X)
+        CrearUnPergamino(
+            cont,
+            "Pergamino_Fase3",
+            new Vector3(-1.24f, 2.25f, -29.60f),
+            Quaternion.Euler(0f, -90f, 0f),
+            "REGISTRO DEL MUSEO  ·  FASE 03",
+            "LA ARENA DEL GUARDIÁN",
+            "¡ALERTA MÁXIMA! En esta cámara el monstruo entra en estado muy agresivo y veloz: escucha cualquier paso en el agua desde toda la sala y corre más rápido que tú. No bajes al agua si está cerca y usa las plataformas con sigilo.",
+            "QUÉ DEBES HACER:\n• Recicla los 3 residuos de la Arena (Papel, Plástico y Orgánico).\n• Sus tachos están en esquinas opuestas para poner a prueba tu sigilo.\n• Al completar los 3, caerá la Barrera Final hacia el 4.º Nivel.",
+            "[ E ]  LEER PERGAMINO · FASE 3",
+            montarEnAtril: false,
+            radio: 4.0f
+        );
+
+        // FASE FINAL: Colgado en la pared Paredes/Cube (20) sobre la rampa Cube (43) justo después de Barrera 3 (+X)
+        CrearUnPergamino(
+            cont,
+            "Pergamino_FaseFinal",
+            new Vector3(-6.14f, 2.85f, -15.40f),
+            Quaternion.Euler(0f, 90f, 0f),
+            "REGISTRO DEL MUSEO  ·  FASE FINAL",
+            "EL ASCENSO DEL 4.º NIVEL",
+            "¡Todos los residuos del museo han sido reciclados! El Portal de Escape ya brilla en lo más alto de la tormenta. Sube con cuidado por las cornisas perimetrales sin resbalar.",
+            "QUÉ DEBES HACER:\n• Recorre toda la rampa ascendente bordeando los muros de la Arena.\n• Súbete a la plataforma elevadora al final de la esquina sureste.\n• Cruza el balcón superior y entra en el Portal de Escape para ganar.",
+            "[ E ]  LEER PERGAMINO · FASE FINAL",
+            montarEnAtril: false,
+            radio: 3.5f
+        );
+    }
+
+    private static void CrearUnPergamino(
+        Transform padre,
+        string nombre,
+        Vector3 pos,
+        Quaternion rot,
+        string ceja,
+        string titulo,
+        string mensaje,
+        string objetivo,
+        string prompt,
+        bool montarEnAtril,
+        float radio)
+    {
+        GameObject obj = new GameObject(nombre);
+        obj.transform.SetParent(padre, false);
+        obj.transform.position = pos;
+        obj.transform.rotation = rot;
+
+        PergaminoInteractivo p = obj.AddComponent<PergaminoInteractivo>();
+        p.ConfigurarYConstruir(ceja, titulo, mensaje, objetivo, prompt, montarEnAtril, radio);
     }
 }
