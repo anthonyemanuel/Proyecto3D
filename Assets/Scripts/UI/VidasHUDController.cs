@@ -25,6 +25,9 @@ namespace SneakyRecycling.UI
         private static readonly Color SuccessBgColor = new Color(0.055f, 0.102f, 0.076f, 0.93f);
         private static readonly Color SuccessAccentColor = new Color(0.243f, 0.788f, 0.486f, 1.0f);
         private static readonly Color SuccessBrightColor = new Color(0.451f, 0.945f, 0.659f, 1.0f);
+        private static readonly Color WarnBgColor = new Color(0.102f, 0.078f, 0.051f, 0.93f);
+        private static readonly Color PhaseBgColor = new Color(0.066f, 0.086f, 0.074f, 0.95f);
+        private static readonly Color PhaseFinalBgColor = new Color(0.102f, 0.082f, 0.048f, 0.96f);
         private static readonly Color TextPrimaryColor = new Color(0.937f, 0.902f, 0.835f, 1.0f);
         private static readonly Color TextMutedColor = new Color(0.780f, 0.690f, 0.560f, 0.92f);
 
@@ -40,10 +43,14 @@ namespace SneakyRecycling.UI
         private RectTransform[] heartRects;
         private Vector2 vidasBasePos;
 
-        // Aviso breve y cohesivo únicamente cuando el monstruo atrapa al jugador
+        // Aviso breve y cohesivo únicamente cuando el monstruo atrapa al jugador o al caer al ácido
         private CanvasGroup atrapadoGroup;
         private Image atrapadoOutlineImage;
         private TMP_Text atrapadoSubText;
+
+        // Flash tóxico verde breve en pantalla cuando el jugador cae al agua ácida de Fase 1
+        private Image acidFlashImage;
+        private float intensidadFlashAcido = 0f;
 
         // Tarjeta cohesiva inferior al depositar basura en un tacho (reemplaza el antiguo OnGUI de BinController)
         private CanvasGroup reciclajeGroup;
@@ -55,14 +62,31 @@ namespace SneakyRecycling.UI
         private TMP_Text reciclajeSubText;
         private float tiempoFinReciclaje = -10f;
         private float tiempoInicioReciclaje = -10f;
-        private bool reciclajeUltimoCorrecto = true;
+        private int reciclajeModoColor = 1; // 1 = éxito verde, 0 = error rojo, 2 = barrera sellada ámbar-bronce
 
-        // Tarjeta compacta de objetivo del nivel (RESIDUOS: 0 / 2) debajo del HUD de vidas
+        // Banner cinematográfico superior con el diseño de César al habilitar una nueva fase
+        private CanvasGroup faseBannerGroup;
+        private RectTransform faseBannerRect;
+        private Image faseBannerBgImage;
+        private Image faseBannerOutlineImage;
+        private Image faseBannerLeftBarImage;
+        private Image faseBannerRightBarImage;
+        private Image faseBannerPulseDot;
+        private TMP_Text faseBannerEyebrowText;
+        private TMP_Text faseBannerTitleText;
+        private TMP_Text faseBannerSubText;
+        private float tiempoInicioFaseBanner = -10f;
+        private float tiempoFinFaseBanner = -10f;
+        private bool faseBannerEsFinal = false;
+
+        // Tarjeta compacta de objetivo de la fase actual debajo del HUD de vidas
         private CanvasGroup objetivoGroup;
         private Image objetivoOutlineImage;
         private Image objetivoLeftBarImage;
+        private TMP_Text objetivoLabelText;
         private TMP_Text objetivoCountText;
         private int recicladosPrevios = -1;
+        private int fasePrevia = -1;
 
         // Ventana de victoria de respaldo si una escena no tuviera UI_MenuJuego
         private GameObject fallbackWinRoot;
@@ -166,6 +190,8 @@ namespace SneakyRecycling.UI
             ActualizarAnimacionesVidas();
             ActualizarAvisoAtrapar(ocultarHUD);
             ActualizarAvisoReciclaje(ocultarHUD);
+            ActualizarBannerFase(ocultarHUD);
+            ActualizarFlashAcido();
         }
 
         private void ActualizarObjetivoReciclaje()
@@ -173,12 +199,33 @@ namespace SneakyRecycling.UI
             if (objetivoCountText == null) return;
 
             GameManager gm = GameManager.Instance;
-            int reciclados = gm != null ? gm.BasurasRecicladas : 0;
-            int meta = gm != null ? gm.BasurasMetaNivel : 2;
-            if (reciclados == recicladosPrevios) return;
-            recicladosPrevios = reciclados;
+            bool usaFases = gm != null && gm.UsarProgresionFases;
+            int faseAct = usaFases ? gm.FaseActual : 1;
+            int reciclados = usaFases ? gm.BasurasRecicladasFase : (gm != null ? gm.BasurasRecicladas : 0);
+            int meta = usaFases ? gm.BasurasMetaFase : (gm != null ? gm.BasurasMetaNivel : 2);
+            bool enFinal = usaFases && gm.EnFaseFinal;
 
-            bool cumplido = reciclados >= meta;
+            if (reciclados == recicladosPrevios && faseAct == fasePrevia) return;
+            recicladosPrevios = reciclados;
+            fasePrevia = faseAct;
+
+            if (enFinal)
+            {
+                if (objetivoLabelText != null) objetivoLabelText.text = "FASE FINAL · 4° NIVEL";
+                objetivoCountText.text = "PORTAL";
+                objetivoCountText.color = SuccessBrightColor;
+                if (objetivoLeftBarImage != null) objetivoLeftBarImage.color = SuccessAccentColor;
+                if (objetivoOutlineImage != null)
+                    objetivoOutlineImage.color = new Color(SuccessAccentColor.r, SuccessAccentColor.g, SuccessAccentColor.b, 0.88f);
+                return;
+            }
+
+            if (objetivoLabelText != null)
+            {
+                objetivoLabelText.text = usaFases ? ("FASE " + faseAct + " · RESIDUOS") : "RESIDUOS NIVEL 1";
+            }
+
+            bool cumplido = meta > 0 && reciclados >= meta;
             objetivoCountText.text = reciclados + " / " + meta;
             objetivoCountText.color = cumplido ? SuccessBrightColor : AccentGoldColor;
 
@@ -230,21 +277,84 @@ namespace SneakyRecycling.UI
             VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
             if (ctrl != null)
             {
-                ctrl.ActivarAvisoReciclaje(titulo, subtitulo, correcto, duracion);
+                ctrl.ActivarAvisoReciclaje(titulo, subtitulo, correcto ? 1 : 0, duracion);
             }
         }
 
-        private void ActivarAvisoReciclaje(string titulo, string subtitulo, bool correcto, float duracion)
+        /// <summary>
+        /// Muestra una tarjeta en paleta bronce-ámbar estilo César cuando el jugador se acerca a una barrera sellada.
+        /// </summary>
+        public static void MostrarAvisoBarreraSellada(string titulo, string subtitulo, float duracion = 2.9f)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null)
+            {
+                ctrl.ActivarAvisoReciclaje(titulo, subtitulo, 2, duracion);
+            }
+        }
+
+        /// <summary>
+        /// Muestra un destello verde tóxico breve al caer en el agua ácida de la Fase 1.
+        /// </summary>
+        public static void MostrarFlashAcido(float intensidad = 0.75f)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null)
+            {
+                ctrl.intensidadFlashAcido = Mathf.Clamp01(intensidad);
+            }
+        }
+
+        /// <summary>
+        /// Muestra el aviso estilizado al perder 1 vida por caída al agua ácida.
+        /// </summary>
+        public static void MostrarAvisoAcido(int vidasRestantes)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null)
+            {
+                ctrl.ActivarAvisoReciclaje(
+                    "¡CAÍSTE EN EL AGUA ÁCIDA!  -1 VIDA",
+                    "Volviste a la plataforma segura  ·  Vidas restantes: <b>" + vidasRestantes + "</b>",
+                    0,
+                    3.2f
+                );
+            }
+        }
+
+        private void ActualizarFlashAcido()
+        {
+            if (acidFlashImage == null) return;
+            if (intensidadFlashAcido > 0.001f)
+            {
+                intensidadFlashAcido = Mathf.MoveTowards(intensidadFlashAcido, 0f, Time.unscaledDeltaTime * 1.45f);
+            }
+            acidFlashImage.color = new Color(0.24f, 0.94f, 0.20f, intensidadFlashAcido * 0.42f);
+        }
+
+        /// <summary>
+        /// Muestra el banner cinematográfico con el diseño de César al habilitar una nueva fase del mapa.
+        /// </summary>
+        public static void MostrarBannerFaseDesbloqueada(string ceja, string titulo, string subtitulo, bool esFaseFinal = false, float duracion = 5.0f)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null)
+            {
+                ctrl.ActivarBannerFase(ceja, titulo, subtitulo, esFaseFinal, duracion);
+            }
+        }
+
+        private void ActivarAvisoReciclaje(string titulo, string subtitulo, int modoColor, float duracion)
         {
             if (reciclajeGroup == null) return;
 
-            reciclajeUltimoCorrecto = correcto;
+            reciclajeModoColor = modoColor;
             tiempoInicioReciclaje = Time.unscaledTime;
             tiempoFinReciclaje = Time.unscaledTime + duracion;
 
-            Color bg = correcto ? SuccessBgColor : BgDangerColor;
-            Color accent = correcto ? SuccessAccentColor : DangerAccentColor;
-            Color bright = correcto ? SuccessBrightColor : DangerBrightColor;
+            Color bg = modoColor == 1 ? SuccessBgColor : (modoColor == 2 ? WarnBgColor : BgDangerColor);
+            Color accent = modoColor == 1 ? SuccessAccentColor : (modoColor == 2 ? AccentGoldColor : DangerAccentColor);
+            Color bright = modoColor == 1 ? SuccessBrightColor : (modoColor == 2 ? AccentGoldBrightColor : DangerBrightColor);
 
             if (reciclajeBgImage != null) reciclajeBgImage.color = bg;
             if (reciclajeOutlineImage != null)
@@ -286,11 +396,90 @@ namespace SneakyRecycling.UI
             if (mostrar && reciclajeOutlineImage != null)
             {
                 float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5f);
-                Color accent = reciclajeUltimoCorrecto ? SuccessAccentColor : DangerAccentColor;
-                Color bright = reciclajeUltimoCorrecto ? SuccessBrightColor : DangerBrightColor;
+                Color accent = reciclajeModoColor == 1 ? SuccessAccentColor : (reciclajeModoColor == 2 ? AccentGoldColor : DangerAccentColor);
+                Color bright = reciclajeModoColor == 1 ? SuccessBrightColor : (reciclajeModoColor == 2 ? AccentGoldBrightColor : DangerBrightColor);
                 Color oc = Color.Lerp(accent, bright, wave * 0.55f);
                 oc.a = Mathf.Lerp(0.62f, 0.94f, wave);
                 reciclajeOutlineImage.color = oc;
+            }
+        }
+
+        private void ActivarBannerFase(string ceja, string titulo, string subtitulo, bool esFaseFinal, float duracion)
+        {
+            if (faseBannerGroup == null) return;
+
+            faseBannerEsFinal = esFaseFinal;
+            tiempoInicioFaseBanner = Time.unscaledTime;
+            tiempoFinFaseBanner = Time.unscaledTime + Mathf.Max(2.2f, duracion);
+
+            Color bg = esFaseFinal ? PhaseFinalBgColor : PhaseBgColor;
+            Color accent = esFaseFinal ? AccentGoldColor : SuccessAccentColor;
+            Color bright = esFaseFinal ? AccentGoldBrightColor : SuccessBrightColor;
+
+            if (faseBannerBgImage != null) faseBannerBgImage.color = bg;
+            if (faseBannerLeftBarImage != null) faseBannerLeftBarImage.color = accent;
+            if (faseBannerRightBarImage != null) faseBannerRightBarImage.color = accent;
+            if (faseBannerPulseDot != null) faseBannerPulseDot.color = bright;
+
+            if (faseBannerOutlineImage != null)
+            {
+                Color oc = accent;
+                oc.a = 0.88f;
+                faseBannerOutlineImage.color = oc;
+            }
+            if (faseBannerEyebrowText != null)
+            {
+                faseBannerEyebrowText.text = ceja;
+                faseBannerEyebrowText.color = AccentGoldColor;
+            }
+            if (faseBannerTitleText != null)
+            {
+                faseBannerTitleText.text = titulo;
+                faseBannerTitleText.color = bright;
+            }
+            if (faseBannerSubText != null)
+            {
+                faseBannerSubText.text = subtitulo;
+                faseBannerSubText.color = TextPrimaryColor;
+            }
+        }
+
+        private void ActualizarBannerFase(bool ocultarHUD)
+        {
+            if (faseBannerGroup == null) return;
+
+            float restante = tiempoFinFaseBanner - Time.unscaledTime;
+            bool mostrar = !ocultarHUD && restante > 0.01f;
+            float objetivoAlpha = mostrar ? Mathf.Clamp01(restante * 1.35f) : 0f;
+            faseBannerGroup.alpha = Mathf.MoveTowards(faseBannerGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * (mostrar ? 8.5f : 4.5f));
+
+            if (faseBannerRect != null)
+            {
+                float dt = Mathf.Clamp01((Time.unscaledTime - tiempoInicioFaseBanner) / 0.34f);
+                float ease = 1f - Mathf.Pow(1f - dt, 3f);
+                float yPos = mostrar ? Mathf.Lerp(-74f, -114f, ease) : -96f;
+                faseBannerRect.anchoredPosition = new Vector2(0f, yPos);
+                float sc = mostrar ? Mathf.Lerp(0.94f, 1.0f, ease) : 0.97f;
+                faseBannerRect.localScale = new Vector3(sc, sc, 1f);
+            }
+
+            if (mostrar)
+            {
+                float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4.2f);
+                Color accent = faseBannerEsFinal ? AccentGoldColor : SuccessAccentColor;
+                Color bright = faseBannerEsFinal ? AccentGoldBrightColor : SuccessBrightColor;
+
+                if (faseBannerOutlineImage != null)
+                {
+                    Color oc = Color.Lerp(accent, bright, wave * 0.6f);
+                    oc.a = Mathf.Lerp(0.64f, 0.96f, wave);
+                    faseBannerOutlineImage.color = oc;
+                }
+                if (faseBannerPulseDot != null)
+                {
+                    float s = Mathf.Lerp(0.86f, 1.22f, wave);
+                    faseBannerPulseDot.rectTransform.localScale = new Vector3(s, s, 1f);
+                }
             }
         }
 
@@ -525,6 +714,18 @@ namespace SneakyRecycling.UI
             tiempoPerdidaCorazon = new float[maxVidas];
             for (int i = 0; i < maxVidas; i++) tiempoPerdidaCorazon[i] = -10f;
 
+            // --- 0. OVERLAY DE FLASH VERDE TÓXICO (CAÍDA AL AGUA ÁCIDA) ---
+            GameObject flashObj = new GameObject("HUD_AcidFlash");
+            flashObj.transform.SetParent(parentCanvas, false);
+            RectTransform flashRt = flashObj.AddComponent<RectTransform>();
+            flashRt.anchorMin = Vector2.zero;
+            flashRt.anchorMax = Vector2.one;
+            flashRt.offsetMin = Vector2.zero;
+            flashRt.offsetMax = Vector2.zero;
+            acidFlashImage = flashObj.AddComponent<Image>();
+            acidFlashImage.color = new Color(0.24f, 0.94f, 0.20f, 0f);
+            acidFlashImage.raycastTarget = false;
+
             // --- 1. TARJETA SUPERIOR DERECHA DE VIDAS (espejo de HUD_CornerHint en top-left) ---
             float anchoCorazones = maxVidas * 38f + Mathf.Max(0, maxVidas - 1) * 8f;
             float anchoPanel = Mathf.Max(238f, 118f + anchoCorazones + 22f);
@@ -744,7 +945,8 @@ namespace SneakyRecycling.UI
                 new Vector2(12f, -13f), new Vector2(-56f, 24f),
                 "Residuo clasificado correctamente  ·  +10 puntos", 14.5f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Left);
 
-            // --- 4. PÍLDORA COMPACTA DE OBJETIVO DE RECICLAJE (RESIDUOS: 0 / 2) BAJO EL HUD DE VIDAS ---
+            // --- 4. PÍLDORA COMPACTA DE OBJETIVO DE LA FASE ACTUAL BAJO EL HUD DE VIDAS ---
+            float anchoObjetivo = Mathf.Max(anchoPanel, 268f);
             GameObject objCard = new GameObject("HUD_ObjetivoReciclaje");
             objCard.transform.SetParent(parentCanvas, false);
             RectTransform objRt = objCard.AddComponent<RectTransform>();
@@ -752,7 +954,7 @@ namespace SneakyRecycling.UI
             objRt.anchorMax = new Vector2(1f, 1f);
             objRt.pivot = new Vector2(1f, 1f);
             objRt.anchoredPosition = new Vector2(-28f, -96f);
-            objRt.sizeDelta = new Vector2(anchoPanel, 42f);
+            objRt.sizeDelta = new Vector2(anchoObjetivo, 42f);
 
             objetivoGroup = objCard.AddComponent<CanvasGroup>();
             objetivoGroup.interactable = false;
@@ -789,17 +991,119 @@ namespace SneakyRecycling.UI
             objetivoLeftBarImage.color = AccentGoldColor;
             objetivoLeftBarImage.raycastTarget = false;
 
-            TMP_Text objLbl = CrearTextoTMP("LabelResiduos", objCard.transform,
+            objetivoLabelText = CrearTextoTMP("LabelResiduos", objCard.transform,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(28f, 0f), new Vector2(150f, 24f),
-                "RESIDUOS NIVEL 1", 12.5f, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Left);
-            objLbl.characterSpacing = 2.2f;
+                new Vector2(28f, 0f), new Vector2(174f, 24f),
+                "FASE 1 · RESIDUOS", 12.2f, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Left);
+            objetivoLabelText.characterSpacing = 1.9f;
 
-            int metaInicial = GameManager.Instance != null ? GameManager.Instance.BasurasMetaNivel : 2;
+            int metaInicial = GameManager.Instance != null ? GameManager.Instance.BasurasMetaFase : 2;
             objetivoCountText = CrearTextoTMP("CountResiduos", objCard.transform,
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                new Vector2(-18f, 0f), new Vector2(72f, 24f),
-                "0 / " + metaInicial, 15.5f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Right);
+                new Vector2(-16f, 0f), new Vector2(76f, 24f),
+                "0 / " + metaInicial, 15.0f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Right);
+
+            // --- 4B. BANNER CINEMATOGRÁFICO DE FASE HABILITADA (ESTILO OFICIAL DE CÉSAR) ---
+            GameObject fbObj = new GameObject("HUD_FaseDesbloqueada");
+            fbObj.transform.SetParent(parentCanvas, false);
+            faseBannerRect = fbObj.AddComponent<RectTransform>();
+            faseBannerRect.anchorMin = new Vector2(0.5f, 1f);
+            faseBannerRect.anchorMax = new Vector2(0.5f, 1f);
+            faseBannerRect.pivot = new Vector2(0.5f, 1f);
+            faseBannerRect.anchoredPosition = new Vector2(0f, -114f);
+            faseBannerRect.sizeDelta = new Vector2(640f, 114f);
+
+            faseBannerGroup = fbObj.AddComponent<CanvasGroup>();
+            faseBannerGroup.alpha = 0f;
+            faseBannerGroup.interactable = false;
+            faseBannerGroup.blocksRaycasts = false;
+
+            faseBannerBgImage = fbObj.AddComponent<Image>();
+            faseBannerBgImage.sprite = spriteTarjeta;
+            faseBannerBgImage.type = Image.Type.Sliced;
+            faseBannerBgImage.color = PhaseBgColor;
+            faseBannerBgImage.raycastTarget = false;
+
+            GameObject fbOut = new GameObject("Outline");
+            fbOut.transform.SetParent(fbObj.transform, false);
+            RectTransform fbOutRt = fbOut.AddComponent<RectTransform>();
+            fbOutRt.anchorMin = Vector2.zero;
+            fbOutRt.anchorMax = Vector2.one;
+            fbOutRt.offsetMin = Vector2.zero;
+            fbOutRt.offsetMax = Vector2.zero;
+            faseBannerOutlineImage = fbOut.AddComponent<Image>();
+            faseBannerOutlineImage.sprite = spriteBorde;
+            faseBannerOutlineImage.type = Image.Type.Sliced;
+            faseBannerOutlineImage.color = SuccessAccentColor;
+            faseBannerOutlineImage.raycastTarget = false;
+
+            GameObject fbLBar = new GameObject("LeftBar");
+            fbLBar.transform.SetParent(fbObj.transform, false);
+            RectTransform fbLBarRt = fbLBar.AddComponent<RectTransform>();
+            fbLBarRt.anchorMin = new Vector2(0f, 0.5f);
+            fbLBarRt.anchorMax = new Vector2(0f, 0.5f);
+            fbLBarRt.pivot = new Vector2(0.5f, 0.5f);
+            fbLBarRt.anchoredPosition = new Vector2(15f, 0f);
+            fbLBarRt.sizeDelta = new Vector2(5.5f, 76f);
+            faseBannerLeftBarImage = fbLBar.AddComponent<Image>();
+            faseBannerLeftBarImage.color = SuccessAccentColor;
+            faseBannerLeftBarImage.raycastTarget = false;
+
+            GameObject fbRBar = new GameObject("RightBar");
+            fbRBar.transform.SetParent(fbObj.transform, false);
+            RectTransform fbRBarRt = fbRBar.AddComponent<RectTransform>();
+            fbRBarRt.anchorMin = new Vector2(1f, 0.5f);
+            fbRBarRt.anchorMax = new Vector2(1f, 0.5f);
+            fbRBarRt.pivot = new Vector2(0.5f, 0.5f);
+            fbRBarRt.anchoredPosition = new Vector2(-15f, 0f);
+            fbRBarRt.sizeDelta = new Vector2(3.0f, 62f);
+            faseBannerRightBarImage = fbRBar.AddComponent<Image>();
+            faseBannerRightBarImage.color = SuccessAccentColor;
+            faseBannerRightBarImage.raycastTarget = false;
+
+            // Punto pulsante ceremonial estilo WaterAlertHUDController
+            GameObject fbDot = new GameObject("PulseDot");
+            fbDot.transform.SetParent(fbObj.transform, false);
+            RectTransform fbDotRt = fbDot.AddComponent<RectTransform>();
+            fbDotRt.anchorMin = new Vector2(0f, 1f);
+            fbDotRt.anchorMax = new Vector2(0f, 1f);
+            fbDotRt.pivot = new Vector2(0.5f, 0.5f);
+            fbDotRt.anchoredPosition = new Vector2(36f, -24f);
+            fbDotRt.sizeDelta = new Vector2(9f, 9f);
+            fbDotRt.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            faseBannerPulseDot = fbDot.AddComponent<Image>();
+            faseBannerPulseDot.color = SuccessBrightColor;
+            faseBannerPulseDot.raycastTarget = false;
+
+            faseBannerEyebrowText = CrearTextoTMP("Eyebrow", fbObj.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -13f), new Vector2(-96f, 22f),
+                "PROGRESO DEL MUSEO  ·  BARRERA DESACTIVADA", 12f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Center);
+            faseBannerEyebrowText.characterSpacing = 3.0f;
+
+            faseBannerTitleText = CrearTextoTMP("Title", fbObj.transform,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 5f), new Vector2(-72f, 36f),
+                "¡FASE 2 HABILITADA!", 26f, FontStyles.Bold, SuccessBrightColor, TextAlignmentOptions.Center);
+            faseBannerTitleText.characterSpacing = 2.0f;
+
+            // Línea divisoria dorada sutil
+            GameObject fbDiv = new GameObject("Divider");
+            fbDiv.transform.SetParent(fbObj.transform, false);
+            RectTransform fbDivRt = fbDiv.AddComponent<RectTransform>();
+            fbDivRt.anchorMin = new Vector2(0.5f, 0.5f);
+            fbDivRt.anchorMax = new Vector2(0.5f, 0.5f);
+            fbDivRt.pivot = new Vector2(0.5f, 0.5f);
+            fbDivRt.anchoredPosition = new Vector2(0f, -16f);
+            fbDivRt.sizeDelta = new Vector2(380f, 1.2f);
+            Image fbDivImg = fbDiv.AddComponent<Image>();
+            fbDivImg.color = new Color(0.847f, 0.659f, 0.357f, 0.40f);
+            fbDivImg.raycastTarget = false;
+
+            faseBannerSubText = CrearTextoTMP("Subtitle", fbObj.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 11f), new Vector2(-72f, 26f),
+                "Paso hacia la nueva zona abierto · Continúa reciclando", 14.2f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Center);
 
             // --- 5. VENTANA DE VICTORIA DE RESPALDO (solo si la escena no tiene MenuPausaJuegoController) ---
             fallbackWinRoot = new GameObject("HUD_VictoriaFallback");
