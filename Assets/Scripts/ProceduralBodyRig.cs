@@ -26,6 +26,8 @@ public class ProceduralBodyRig : MonoBehaviour
     [HideInInspector] public Bounds meshBounds;
     [HideInInspector] public bool estaInicializado;
 
+    public SkinnedMeshRenderer RendererActivo => skinnedRenderer;
+
     private Mesh runtimeSkinnedMesh;
     private SkinnedMeshRenderer skinnedRenderer;
     private MeshRenderer staticRenderer;
@@ -300,6 +302,8 @@ public class ProceduralBodyRig : MonoBehaviour
         skinnedRenderer.rootBone = rigPelvis;
         skinnedRenderer.sharedMesh = runtimeSkinnedMesh;
         skinnedRenderer.localBounds = new Bounds(meshBounds.center, meshBounds.size * 1.6f);
+        skinnedRenderer.quality = SkinQuality.Bone2;
+        skinnedRenderer.updateWhenOffscreen = false;
         skinnedRenderer.enabled = true;
 
         staticRenderer.enabled = false;

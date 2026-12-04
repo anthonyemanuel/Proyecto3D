@@ -1,0 +1,1083 @@
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+
+namespace SneakyRecycling.UI
+{
+    /// <summary>
+    /// HUD superior derecho de vidas diseñado con la misma estética del menú y de WaterAlertHUDController
+    /// (tarjeta oscura cálida obsidiana, borde bronce antiguo, barra de acento izquierda, fuente Barlow
+    /// y corazones vectoriales esculpidos en alta definición con animaciones suaves de daño y latido).
+    /// No muestra advertencias duplicadas de agua/monstruo (gestionadas por WaterAlertHUDController).
+    /// </summary>
+    public class VidasHUDController : MonoBehaviour
+    {
+        public static VidasHUDController Instance { get; private set; }
+
+        // Paleta oficial del menú y WaterAlertHUDController (obsidiana cálida, bronce antiguo y carmesí)
+        private static readonly Color BgNormalColor = new Color(0.086f, 0.075f, 0.063f, 0.90f);
+        private static readonly Color BgDangerColor = new Color(0.114f, 0.047f, 0.043f, 0.93f);
+        private static readonly Color OutlineBronzeColor = new Color(0.549f, 0.427f, 0.275f, 0.72f);
+        private static readonly Color AccentGoldColor = new Color(0.847f, 0.659f, 0.357f, 1.0f);
+        private static readonly Color AccentGoldBrightColor = new Color(0.949f, 0.808f, 0.518f, 1.0f);
+        private static readonly Color DangerAccentColor = new Color(0.851f, 0.239f, 0.212f, 1.0f);
+        private static readonly Color DangerBrightColor = new Color(0.949f, 0.408f, 0.357f, 1.0f);
+        private static readonly Color SuccessBgColor = new Color(0.055f, 0.102f, 0.076f, 0.93f);
+        private static readonly Color SuccessAccentColor = new Color(0.243f, 0.788f, 0.486f, 1.0f);
+        private static readonly Color SuccessBrightColor = new Color(0.451f, 0.945f, 0.659f, 1.0f);
+        private static readonly Color TextPrimaryColor = new Color(0.937f, 0.902f, 0.835f, 1.0f);
+        private static readonly Color TextMutedColor = new Color(0.780f, 0.690f, 0.560f, 0.92f);
+
+        private MonsterAI monsterAI;
+        private CanvasGroup vidasGroup;
+        private RectTransform vidasPanelRect;
+        private Image vidasBgImage;
+        private Image vidasOutlineImage;
+        private Image vidasLeftBarImage;
+        private TMP_Text vidasLabelText;
+        private TMP_Text vidasCountText;
+        private Image[] heartImages;
+        private RectTransform[] heartRects;
+        private Vector2 vidasBasePos;
+
+        // Aviso breve y cohesivo únicamente cuando el monstruo atrapa al jugador
+        private CanvasGroup atrapadoGroup;
+        private Image atrapadoOutlineImage;
+        private TMP_Text atrapadoSubText;
+
+        // Tarjeta cohesiva inferior al depositar basura en un tacho (reemplaza el antiguo OnGUI de BinController)
+        private CanvasGroup reciclajeGroup;
+        private RectTransform reciclajeRect;
+        private Image reciclajeBgImage;
+        private Image reciclajeOutlineImage;
+        private Image reciclajeLeftBarImage;
+        private TMP_Text reciclajeTitleText;
+        private TMP_Text reciclajeSubText;
+        private float tiempoFinReciclaje = -10f;
+        private float tiempoInicioReciclaje = -10f;
+        private bool reciclajeUltimoCorrecto = true;
+
+        // Tarjeta compacta de objetivo del nivel (RESIDUOS: 0 / 2) debajo del HUD de vidas
+        private CanvasGroup objetivoGroup;
+        private Image objetivoOutlineImage;
+        private Image objetivoLeftBarImage;
+        private TMP_Text objetivoCountText;
+        private int recicladosPrevios = -1;
+
+        // Ventana de victoria de respaldo si una escena no tuviera UI_MenuJuego
+        private GameObject fallbackWinRoot;
+        private TMP_Text fallbackWinStatsText;
+
+        private Sprite spriteTarjeta;
+        private Sprite spriteBorde;
+        private Sprite spriteCorazonLleno;
+        private Sprite spriteCorazonVacio;
+        private TMP_FontAsset fuenteMenu;
+        private bool texturaTarjetaPropia;
+        private bool texturaBordePropia;
+
+        private int vidasPrevias = -1;
+        private float tiempoUltimoGolpe = -10f;
+        private float[] tiempoPerdidaCorazon;
+
+        public static VidasHUDController AsegurarInstancia(MonsterAI ai)
+        {
+            if (Instance != null)
+            {
+                if (ai != null) Instance.monsterAI = ai;
+                return Instance;
+            }
+
+            VidasHUDController existente = FindFirstObjectByType<VidasHUDController>();
+            if (existente != null)
+            {
+                if (ai != null) existente.monsterAI = ai;
+                return existente;
+            }
+
+            GameObject go = new GameObject("HUD_Vidas_Controller");
+            VidasHUDController ctrl = go.AddComponent<VidasHUDController>();
+            ctrl.monsterAI = ai;
+            return ctrl;
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+        }
+
+        private void Start()
+        {
+            if (monsterAI == null) monsterAI = FindFirstObjectByType<MonsterAI>();
+            ResolverEstiloDelMenu();
+            ConstruirSpritesCorazones();
+            ConstruirInterfaz();
+            SincronizarVidas(inmediato: true);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+
+            DestruirSpritePropio(spriteCorazonLleno);
+            DestruirSpritePropio(spriteCorazonVacio);
+            if (texturaTarjetaPropia) DestruirSpritePropio(spriteTarjeta);
+            if (texturaBordePropia) DestruirSpritePropio(spriteBorde);
+        }
+
+        private static void DestruirSpritePropio(Sprite sp)
+        {
+            if (sp == null) return;
+            Texture2D tex = sp.texture;
+            Destroy(sp);
+            if (tex != null) Destroy(tex);
+        }
+
+        private void Update()
+        {
+            if (monsterAI == null)
+            {
+                monsterAI = FindFirstObjectByType<MonsterAI>();
+                if (monsterAI == null) return;
+            }
+
+            bool ocultarHUD = Time.timeScale <= 0.01f
+                || monsterAI.JuegoTerminado
+                || monsterAI.EnSecuenciaAtrapar;
+
+            if (vidasGroup != null)
+            {
+                float objetivoAlpha = ocultarHUD ? 0f : 1f;
+                vidasGroup.alpha = Mathf.MoveTowards(vidasGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * 10f);
+            }
+            if (objetivoGroup != null)
+            {
+                float objetivoAlpha = ocultarHUD ? 0f : 1f;
+                objetivoGroup.alpha = Mathf.MoveTowards(objetivoGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * 10f);
+            }
+
+            SincronizarVidas(inmediato: false);
+            ActualizarObjetivoReciclaje();
+            ActualizarAnimacionesVidas();
+            ActualizarAvisoAtrapar(ocultarHUD);
+            ActualizarAvisoReciclaje(ocultarHUD);
+        }
+
+        private void ActualizarObjetivoReciclaje()
+        {
+            if (objetivoCountText == null) return;
+
+            GameManager gm = GameManager.Instance;
+            int reciclados = gm != null ? gm.BasurasRecicladas : 0;
+            int meta = gm != null ? gm.BasurasMetaNivel : 2;
+            if (reciclados == recicladosPrevios) return;
+            recicladosPrevios = reciclados;
+
+            bool cumplido = reciclados >= meta;
+            objetivoCountText.text = reciclados + " / " + meta;
+            objetivoCountText.color = cumplido ? SuccessBrightColor : AccentGoldColor;
+
+            if (objetivoLeftBarImage != null)
+                objetivoLeftBarImage.color = cumplido ? SuccessAccentColor : AccentGoldColor;
+            if (objetivoOutlineImage != null)
+                objetivoOutlineImage.color = cumplido ? new Color(SuccessAccentColor.r, SuccessAccentColor.g, SuccessAccentColor.b, 0.85f) : OutlineBronzeColor;
+        }
+
+        /// <summary>
+        /// Muestra una pantalla estilizada de Nivel 1 Completado si no existe MenuPausaJuegoController en la escena.
+        /// </summary>
+        public static void MostrarFallbackNivelCompletado(int puntaje)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null) ctrl.ActivarFallbackVictoria(puntaje);
+        }
+
+        private void ActivarFallbackVictoria(int puntaje)
+        {
+            if (fallbackWinRoot == null) return;
+
+            GameManager gm = GameManager.Instance;
+            int lives = monsterAI != null ? monsterAI.VidasActuales : 3;
+            int maxLives = monsterAI != null ? monsterAI.vidasMaximas : 3;
+            int rec = gm != null ? gm.BasurasRecicladas : 2;
+            int meta = gm != null ? gm.BasurasMetaNivel : 2;
+            string tiempo = gm != null ? GameManager.FormatearTiempo(gm.TiempoPartida) : "00:00";
+            string rango = GameManager.ObtenerRango(lives, maxLives);
+
+            if (fallbackWinStatsText != null)
+            {
+                fallbackWinStatsText.text =
+                    "Residuos: <color=#73F1A8><b>" + rec + " / " + meta + "</b></color>  ·  Puntaje: <color=#E6BC73><b>" + puntaje + " pts</b></color>\n" +
+                    "Vidas: <color=#E6BC73><b>" + lives + " / " + maxLives + "</b></color>  ·  Tiempo: <b>" + tiempo + "</b>  ·  <color=#5CEAD8><b>RANGO " + rango + "</b></color>";
+            }
+
+            Time.timeScale = 0f;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            fallbackWinRoot.SetActive(true);
+        }
+
+        /// <summary>
+        /// Muestra una tarjeta estilizada con el diseño del menú al depositar o fallar un residuo en un tacho.
+        /// </summary>
+        public static void MostrarAvisoReciclaje(string titulo, string subtitulo, bool correcto, float duracion = 2.8f)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null)
+            {
+                ctrl.ActivarAvisoReciclaje(titulo, subtitulo, correcto, duracion);
+            }
+        }
+
+        private void ActivarAvisoReciclaje(string titulo, string subtitulo, bool correcto, float duracion)
+        {
+            if (reciclajeGroup == null) return;
+
+            reciclajeUltimoCorrecto = correcto;
+            tiempoInicioReciclaje = Time.unscaledTime;
+            tiempoFinReciclaje = Time.unscaledTime + duracion;
+
+            Color bg = correcto ? SuccessBgColor : BgDangerColor;
+            Color accent = correcto ? SuccessAccentColor : DangerAccentColor;
+            Color bright = correcto ? SuccessBrightColor : DangerBrightColor;
+
+            if (reciclajeBgImage != null) reciclajeBgImage.color = bg;
+            if (reciclajeOutlineImage != null)
+            {
+                Color oc = accent;
+                oc.a = 0.85f;
+                reciclajeOutlineImage.color = oc;
+            }
+            if (reciclajeLeftBarImage != null) reciclajeLeftBarImage.color = accent;
+            if (reciclajeTitleText != null)
+            {
+                reciclajeTitleText.text = titulo;
+                reciclajeTitleText.color = bright;
+            }
+            if (reciclajeSubText != null)
+            {
+                reciclajeSubText.text = subtitulo;
+                reciclajeSubText.color = TextPrimaryColor;
+            }
+        }
+
+        private void ActualizarAvisoReciclaje(bool ocultarHUD)
+        {
+            if (reciclajeGroup == null) return;
+
+            float restante = tiempoFinReciclaje - Time.unscaledTime;
+            bool mostrar = !ocultarHUD && restante > 0.01f;
+            float objetivoAlpha = mostrar ? Mathf.Clamp01(restante * 1.6f) : 0f;
+            reciclajeGroup.alpha = Mathf.MoveTowards(reciclajeGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * (mostrar ? 10f : 6f));
+
+            if (reciclajeRect != null)
+            {
+                float dtEntrada = Mathf.Clamp01((Time.unscaledTime - tiempoInicioReciclaje) / 0.22f);
+                float ease = 1f - Mathf.Pow(1f - dtEntrada, 3f);
+                float yPos = mostrar ? Mathf.Lerp(26f, 44f, ease) : 34f;
+                reciclajeRect.anchoredPosition = new Vector2(0f, yPos);
+            }
+
+            if (mostrar && reciclajeOutlineImage != null)
+            {
+                float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5f);
+                Color accent = reciclajeUltimoCorrecto ? SuccessAccentColor : DangerAccentColor;
+                Color bright = reciclajeUltimoCorrecto ? SuccessBrightColor : DangerBrightColor;
+                Color oc = Color.Lerp(accent, bright, wave * 0.55f);
+                oc.a = Mathf.Lerp(0.62f, 0.94f, wave);
+                reciclajeOutlineImage.color = oc;
+            }
+        }
+
+        private void SincronizarVidas(bool inmediato)
+        {
+            if (monsterAI == null || heartImages == null) return;
+
+            int actuales = Mathf.Clamp(monsterAI.VidasActuales, 0, heartImages.Length);
+            if (actuales == vidasPrevias) return;
+
+            if (!inmediato && vidasPrevias > actuales)
+            {
+                tiempoUltimoGolpe = Time.unscaledTime;
+                for (int i = actuales; i < Mathf.Min(vidasPrevias, tiempoPerdidaCorazon.Length); i++)
+                {
+                    tiempoPerdidaCorazon[i] = Time.unscaledTime;
+                }
+            }
+
+            vidasPrevias = actuales;
+
+            for (int i = 0; i < heartImages.Length; i++)
+            {
+                bool activo = i < actuales;
+                heartImages[i].sprite = activo ? spriteCorazonLleno : spriteCorazonVacio;
+                heartImages[i].color = Color.white;
+            }
+
+            if (vidasCountText != null)
+            {
+                vidasCountText.text = actuales + " / " + heartImages.Length;
+                vidasCountText.color = actuales <= 1 ? DangerBrightColor : AccentGoldColor;
+            }
+        }
+
+        private void ActualizarAnimacionesVidas()
+        {
+            if (monsterAI == null || heartRects == null) return;
+
+            float t = Time.unscaledTime;
+            int actuales = Mathf.Clamp(monsterAI.VidasActuales, 0, heartRects.Length);
+            bool vidaCritica = actuales == 1;
+            bool inmune = monsterAI.TieneInmunidad;
+            float tiempoDesdeGolpe = t - tiempoUltimoGolpe;
+            bool sacudidaGolpe = tiempoDesdeGolpe >= 0f && tiempoDesdeGolpe < 0.42f;
+
+            // Micro-sacudida elegante al perder una vida
+            if (vidasPanelRect != null)
+            {
+                if (sacudidaGolpe)
+                {
+                    float decaimiento = 1f - (tiempoDesdeGolpe / 0.42f);
+                    float dx = Mathf.Sin(t * 58f) * 6.5f * decaimiento;
+                    float dy = Mathf.Cos(t * 46f) * 2.5f * decaimiento;
+                    vidasPanelRect.anchoredPosition = vidasBasePos + new Vector2(dx, dy);
+                }
+                else
+                {
+                    vidasPanelRect.anchoredPosition = Vector2.Lerp(vidasPanelRect.anchoredPosition, vidasBasePos, Time.unscaledDeltaTime * 14f);
+                }
+            }
+
+            // Colores suaves del marco según estado de salud (sin textos invasivos)
+            Color bgObjetivo = (vidaCritica || sacudidaGolpe) ? BgDangerColor : BgNormalColor;
+            if (vidasBgImage != null)
+            {
+                vidasBgImage.color = Color.Lerp(vidasBgImage.color, bgObjetivo, Time.unscaledDeltaTime * 7f);
+            }
+
+            float pulsoCritico = 0.5f + 0.5f * Mathf.Sin(t * 5.2f);
+            Color acentoObjetivo = vidaCritica
+                ? Color.Lerp(DangerAccentColor, DangerBrightColor, pulsoCritico * 0.7f)
+                : (inmune ? AccentGoldBrightColor : AccentGoldColor);
+
+            if (vidasLeftBarImage != null)
+            {
+                vidasLeftBarImage.color = Color.Lerp(vidasLeftBarImage.color, acentoObjetivo, Time.unscaledDeltaTime * 8f);
+            }
+
+            if (vidasOutlineImage != null)
+            {
+                Color bordeObjetivo = sacudidaGolpe
+                    ? DangerBrightColor
+                    : (vidaCritica
+                        ? Color.Lerp(DangerAccentColor, DangerBrightColor, pulsoCritico * 0.6f)
+                        : (inmune ? new Color(0.949f, 0.808f, 0.518f, 0.85f) : OutlineBronzeColor));
+
+                if (vidaCritica && !sacudidaGolpe)
+                {
+                    bordeObjetivo.a = Mathf.Lerp(0.55f, 0.94f, pulsoCritico);
+                }
+                vidasOutlineImage.color = Color.Lerp(vidasOutlineImage.color, bordeObjetivo, Time.unscaledDeltaTime * 8f);
+            }
+
+            // Animación individual de los corazones
+            for (int i = 0; i < heartRects.Length; i++)
+            {
+                bool activo = i < actuales;
+                float escala = 1f;
+
+                if (activo)
+                {
+                    if (vidaCritica)
+                    {
+                        // Latido realista "lub-dub" en la última vida
+                        float ciclo = (t * 1.35f) % 1f;
+                        float latido1 = Mathf.Exp(-Mathf.Pow((ciclo - 0.14f) / 0.07f, 2f));
+                        float latido2 = 0.68f * Mathf.Exp(-Mathf.Pow((ciclo - 0.30f) / 0.06f, 2f));
+                        escala = 1f + 0.17f * (latido1 + latido2);
+                    }
+                    else
+                    {
+                        float resp = Mathf.Sin(t * 2.1f + i * 0.75f);
+                        escala = 1f + 0.035f * resp;
+                    }
+
+                    if (inmune)
+                    {
+                        float brillo = 0.5f + 0.5f * Mathf.Sin(t * 8f + i * 0.5f);
+                        heartImages[i].color = Color.Lerp(Color.white, AccentGoldBrightColor, brillo * 0.45f);
+                    }
+                    else
+                    {
+                        heartImages[i].color = Color.white;
+                    }
+                }
+                else
+                {
+                    // Rebote breve cuando un corazón acaba de apagarse
+                    float dtPerdida = t - tiempoPerdidaCorazon[i];
+                    if (dtPerdida >= 0f && dtPerdida < 0.35f)
+                    {
+                        float k = dtPerdida / 0.35f;
+                        escala = Mathf.Lerp(1.25f, 0.90f, k);
+                    }
+                    else
+                    {
+                        escala = 0.90f;
+                    }
+                    heartImages[i].color = new Color(1f, 1f, 1f, 0.85f);
+                }
+
+                heartRects[i].localScale = Vector3.Lerp(heartRects[i].localScale, Vector3.one * escala, Time.unscaledDeltaTime * 16f);
+            }
+        }
+
+        private void ActualizarAvisoAtrapar(bool ocultarHUD)
+        {
+            if (atrapadoGroup == null || monsterAI == null) return;
+
+            float restante = monsterAI.TiempoRestanteCartelAtrapar;
+            bool mostrar = !ocultarHUD && restante > 0.01f;
+            float objetivoAlpha = mostrar ? Mathf.Clamp01(restante * 1.4f) : 0f;
+            atrapadoGroup.alpha = Mathf.MoveTowards(atrapadoGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * 8f);
+
+            if (mostrar)
+            {
+                if (atrapadoSubText != null)
+                {
+                    atrapadoSubText.text = "Volviste a la zona segura  ·  Vidas restantes: <b>" + monsterAI.VidasActuales + "</b>";
+                }
+                if (atrapadoOutlineImage != null)
+                {
+                    float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6f);
+                    Color oc = Color.Lerp(DangerAccentColor, DangerBrightColor, wave * 0.6f);
+                    oc.a = Mathf.Lerp(0.65f, 0.95f, wave);
+                    atrapadoOutlineImage.color = oc;
+                }
+            }
+        }
+
+        // ==================== DETECCIÓN DEL ESTILO DEL MENÚ ====================
+
+        private void ResolverEstiloDelMenu()
+        {
+            // Toma directamente los sprites (UI_CardRounded / UI_CardOutline) y la fuente (Barlow)
+            // usados por el menú y por WaterAlertHUDController para un encaje visual idéntico.
+            WaterAlertHUDController waterAlert = FindFirstObjectByType<WaterAlertHUDController>();
+            Transform raizBusqueda = waterAlert != null ? waterAlert.transform.root : null;
+
+            if (raizBusqueda == null && MenuPausaJuegoController.Instance != null)
+            {
+                raizBusqueda = MenuPausaJuegoController.Instance.transform.root;
+            }
+
+            if (raizBusqueda != null)
+            {
+                Image[] imgs = raizBusqueda.GetComponentsInChildren<Image>(true);
+                for (int i = 0; i < imgs.Length; i++)
+                {
+                    if (imgs[i] == null || imgs[i].sprite == null) continue;
+                    string n = imgs[i].sprite.name;
+                    if (spriteTarjeta == null && n.IndexOf("CardRounded", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        spriteTarjeta = imgs[i].sprite;
+                    if (spriteBorde == null && n.IndexOf("CardOutline", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        spriteBorde = imgs[i].sprite;
+                }
+
+                TMP_Text[] textos = raizBusqueda.GetComponentsInChildren<TMP_Text>(true);
+                for (int i = 0; i < textos.Length; i++)
+                {
+                    if (textos[i] == null || textos[i].font == null) continue;
+                    string fn = textos[i].font.name;
+                    if (fn.IndexOf("Barlow", System.StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        fn.IndexOf("Bold", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        fuenteMenu = textos[i].font;
+                        break;
+                    }
+                    if (fuenteMenu == null) fuenteMenu = textos[i].font;
+                }
+            }
+
+            if (spriteTarjeta == null)
+            {
+                spriteTarjeta = CrearSpriteRectRedondeado(false);
+                texturaTarjetaPropia = true;
+            }
+            if (spriteBorde == null)
+            {
+                spriteBorde = CrearSpriteRectRedondeado(true);
+                texturaBordePropia = true;
+            }
+        }
+
+        // ==================== CONSTRUCCIÓN DEL HUD ====================
+
+        private void ConstruirInterfaz()
+        {
+            Transform parentCanvas = ObtenerOCrearCanvasHUD();
+            int maxVidas = monsterAI != null ? Mathf.Max(1, monsterAI.vidasMaximas) : 3;
+            tiempoPerdidaCorazon = new float[maxVidas];
+            for (int i = 0; i < maxVidas; i++) tiempoPerdidaCorazon[i] = -10f;
+
+            // --- 1. TARJETA SUPERIOR DERECHA DE VIDAS (espejo de HUD_CornerHint en top-left) ---
+            float anchoCorazones = maxVidas * 38f + Mathf.Max(0, maxVidas - 1) * 8f;
+            float anchoPanel = Mathf.Max(238f, 118f + anchoCorazones + 22f);
+            float altoPanel = 64f;
+
+            GameObject panelObj = new GameObject("HUD_Vidas");
+            panelObj.transform.SetParent(parentCanvas, false);
+
+            vidasPanelRect = panelObj.AddComponent<RectTransform>();
+            vidasPanelRect.anchorMin = new Vector2(1f, 1f);
+            vidasPanelRect.anchorMax = new Vector2(1f, 1f);
+            vidasPanelRect.pivot = new Vector2(1f, 1f);
+            vidasBasePos = new Vector2(-28f, -24f);
+            vidasPanelRect.anchoredPosition = vidasBasePos;
+            vidasPanelRect.sizeDelta = new Vector2(anchoPanel, altoPanel);
+
+            vidasGroup = panelObj.AddComponent<CanvasGroup>();
+            vidasGroup.interactable = false;
+            vidasGroup.blocksRaycasts = false;
+
+            vidasBgImage = panelObj.AddComponent<Image>();
+            vidasBgImage.sprite = spriteTarjeta;
+            vidasBgImage.type = Image.Type.Sliced;
+            vidasBgImage.color = BgNormalColor;
+            vidasBgImage.raycastTarget = false;
+
+            // Contorno fino estilo bronce antiguo (igual a HUD_WaterAlert / menús)
+            GameObject outlineObj = new GameObject("Outline");
+            outlineObj.transform.SetParent(panelObj.transform, false);
+            RectTransform outRt = outlineObj.AddComponent<RectTransform>();
+            outRt.anchorMin = Vector2.zero;
+            outRt.anchorMax = Vector2.one;
+            outRt.offsetMin = Vector2.zero;
+            outRt.offsetMax = Vector2.zero;
+            vidasOutlineImage = outlineObj.AddComponent<Image>();
+            vidasOutlineImage.sprite = spriteBorde;
+            vidasOutlineImage.type = Image.Type.Sliced;
+            vidasOutlineImage.color = OutlineBronzeColor;
+            vidasOutlineImage.raycastTarget = false;
+
+            // Barra de acento vertical izquierda (firma visual del menú y WaterAlertHUD)
+            GameObject leftBarObj = new GameObject("LeftBar");
+            leftBarObj.transform.SetParent(panelObj.transform, false);
+            RectTransform barRt = leftBarObj.AddComponent<RectTransform>();
+            barRt.anchorMin = new Vector2(0f, 0.5f);
+            barRt.anchorMax = new Vector2(0f, 0.5f);
+            barRt.pivot = new Vector2(0.5f, 0.5f);
+            barRt.anchoredPosition = new Vector2(14f, 0f);
+            barRt.sizeDelta = new Vector2(4.5f, 38f);
+            vidasLeftBarImage = leftBarObj.AddComponent<Image>();
+            vidasLeftBarImage.color = AccentGoldColor;
+            vidasLeftBarImage.raycastTarget = false;
+
+            // Etiqueta compacta "VIDAS" + contador numérico sutil "3 / 3"
+            vidasLabelText = CrearTextoTMP("LabelVidas", panelObj.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(28f, 10f), new Vector2(78f, 22f),
+                "VIDAS", 13.5f, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Left);
+            vidasLabelText.characterSpacing = 3.5f;
+
+            vidasCountText = CrearTextoTMP("CountVidas", panelObj.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(28f, -10f), new Vector2(78f, 20f),
+                maxVidas + " / " + maxVidas, 13f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Left);
+
+            // Separador vertical muy tenue entre etiqueta y corazones
+            GameObject sepObj = new GameObject("Sep");
+            sepObj.transform.SetParent(panelObj.transform, false);
+            RectTransform sepRt = sepObj.AddComponent<RectTransform>();
+            sepRt.anchorMin = new Vector2(0f, 0.5f);
+            sepRt.anchorMax = new Vector2(0f, 0.5f);
+            sepRt.pivot = new Vector2(0.5f, 0.5f);
+            sepRt.anchoredPosition = new Vector2(102f, 0f);
+            sepRt.sizeDelta = new Vector2(1.5f, 34f);
+            Image sepImg = sepObj.AddComponent<Image>();
+            sepImg.color = new Color(0.549f, 0.427f, 0.275f, 0.35f);
+            sepImg.raycastTarget = false;
+
+            // Contenedor de los corazones esculpidos
+            heartImages = new Image[maxVidas];
+            heartRects = new RectTransform[maxVidas];
+            float inicioX = 118f;
+            float tamCorazon = 36f;
+            float pasoX = 44f;
+
+            for (int i = 0; i < maxVidas; i++)
+            {
+                GameObject hObj = new GameObject("Corazon_" + (i + 1));
+                hObj.transform.SetParent(panelObj.transform, false);
+                RectTransform hRt = hObj.AddComponent<RectTransform>();
+                hRt.anchorMin = new Vector2(0f, 0.5f);
+                hRt.anchorMax = new Vector2(0f, 0.5f);
+                hRt.pivot = new Vector2(0.5f, 0.5f);
+                hRt.anchoredPosition = new Vector2(inicioX + i * pasoX + tamCorazon * 0.5f, 0f);
+                hRt.sizeDelta = new Vector2(tamCorazon, tamCorazon);
+
+                Image hImg = hObj.AddComponent<Image>();
+                hImg.sprite = spriteCorazonLleno;
+                hImg.preserveAspect = true;
+                hImg.raycastTarget = false;
+
+                heartRects[i] = hRt;
+                heartImages[i] = hImg;
+            }
+
+            // --- 2. TARJETA COHESIVA DE AVISO AL SER ATRAPADO (reemplaza el cartel antiguo de OnGUI) ---
+            GameObject atrObj = new GameObject("HUD_AtrapadoNotice");
+            atrObj.transform.SetParent(parentCanvas, false);
+            RectTransform atrRt = atrObj.AddComponent<RectTransform>();
+            atrRt.anchorMin = new Vector2(0.5f, 1f);
+            atrRt.anchorMax = new Vector2(0.5f, 1f);
+            atrRt.pivot = new Vector2(0.5f, 1f);
+            atrRt.anchoredPosition = new Vector2(0f, -104f);
+            atrRt.sizeDelta = new Vector2(510f, 74f);
+
+            atrapadoGroup = atrObj.AddComponent<CanvasGroup>();
+            atrapadoGroup.alpha = 0f;
+            atrapadoGroup.interactable = false;
+            atrapadoGroup.blocksRaycasts = false;
+
+            Image atrBg = atrObj.AddComponent<Image>();
+            atrBg.sprite = spriteTarjeta;
+            atrBg.type = Image.Type.Sliced;
+            atrBg.color = BgDangerColor;
+            atrBg.raycastTarget = false;
+
+            GameObject atrOut = new GameObject("Outline");
+            atrOut.transform.SetParent(atrObj.transform, false);
+            RectTransform atrOutRt = atrOut.AddComponent<RectTransform>();
+            atrOutRt.anchorMin = Vector2.zero;
+            atrOutRt.anchorMax = Vector2.one;
+            atrOutRt.offsetMin = Vector2.zero;
+            atrOutRt.offsetMax = Vector2.zero;
+            atrapadoOutlineImage = atrOut.AddComponent<Image>();
+            atrapadoOutlineImage.sprite = spriteBorde;
+            atrapadoOutlineImage.type = Image.Type.Sliced;
+            atrapadoOutlineImage.color = DangerAccentColor;
+            atrapadoOutlineImage.raycastTarget = false;
+
+            GameObject atrBar = new GameObject("LeftBar");
+            atrBar.transform.SetParent(atrObj.transform, false);
+            RectTransform atrBarRt = atrBar.AddComponent<RectTransform>();
+            atrBarRt.anchorMin = new Vector2(0f, 0.5f);
+            atrBarRt.anchorMax = new Vector2(0f, 0.5f);
+            atrBarRt.pivot = new Vector2(0.5f, 0.5f);
+            atrBarRt.anchoredPosition = new Vector2(14f, 0f);
+            atrBarRt.sizeDelta = new Vector2(5f, 44f);
+            Image atrBarImg = atrBar.AddComponent<Image>();
+            atrBarImg.color = DangerAccentColor;
+            atrBarImg.raycastTarget = false;
+
+            TMP_Text atrTit = CrearTextoTMP("Title", atrObj.transform,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(10f, 14f), new Vector2(-48f, 28f),
+                "¡EL MONSTRUO TE ATRAPÓ!", 20f, FontStyles.Bold, DangerBrightColor, TextAlignmentOptions.Center);
+            atrTit.characterSpacing = 1.6f;
+
+            atrapadoSubText = CrearTextoTMP("Subtitle", atrObj.transform,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(10f, -14f), new Vector2(-48f, 24f),
+                "Volviste a la zona segura  ·  Vidas restantes: 2", 14.5f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Center);
+
+            // --- 3. TARJETA COHESIVA INFERIOR AL DEPOSITAR BASURA EN UN TACHO ---
+            GameObject recObj = new GameObject("HUD_ReciclajeNotice");
+            recObj.transform.SetParent(parentCanvas, false);
+            reciclajeRect = recObj.AddComponent<RectTransform>();
+            reciclajeRect.anchorMin = new Vector2(0.5f, 0f);
+            reciclajeRect.anchorMax = new Vector2(0.5f, 0f);
+            reciclajeRect.pivot = new Vector2(0.5f, 0f);
+            reciclajeRect.anchoredPosition = new Vector2(0f, 44f);
+            reciclajeRect.sizeDelta = new Vector2(540f, 70f);
+
+            reciclajeGroup = recObj.AddComponent<CanvasGroup>();
+            reciclajeGroup.alpha = 0f;
+            reciclajeGroup.interactable = false;
+            reciclajeGroup.blocksRaycasts = false;
+
+            reciclajeBgImage = recObj.AddComponent<Image>();
+            reciclajeBgImage.sprite = spriteTarjeta;
+            reciclajeBgImage.type = Image.Type.Sliced;
+            reciclajeBgImage.color = SuccessBgColor;
+            reciclajeBgImage.raycastTarget = false;
+
+            GameObject recOut = new GameObject("Outline");
+            recOut.transform.SetParent(recObj.transform, false);
+            RectTransform recOutRt = recOut.AddComponent<RectTransform>();
+            recOutRt.anchorMin = Vector2.zero;
+            recOutRt.anchorMax = Vector2.one;
+            recOutRt.offsetMin = Vector2.zero;
+            recOutRt.offsetMax = Vector2.zero;
+            reciclajeOutlineImage = recOut.AddComponent<Image>();
+            reciclajeOutlineImage.sprite = spriteBorde;
+            reciclajeOutlineImage.type = Image.Type.Sliced;
+            reciclajeOutlineImage.color = SuccessAccentColor;
+            reciclajeOutlineImage.raycastTarget = false;
+
+            GameObject recBar = new GameObject("LeftBar");
+            recBar.transform.SetParent(recObj.transform, false);
+            RectTransform recBarRt = recBar.AddComponent<RectTransform>();
+            recBarRt.anchorMin = new Vector2(0f, 0.5f);
+            recBarRt.anchorMax = new Vector2(0f, 0.5f);
+            recBarRt.pivot = new Vector2(0.5f, 0.5f);
+            recBarRt.anchoredPosition = new Vector2(14f, 0f);
+            recBarRt.sizeDelta = new Vector2(5f, 42f);
+            reciclajeLeftBarImage = recBar.AddComponent<Image>();
+            reciclajeLeftBarImage.color = SuccessAccentColor;
+            reciclajeLeftBarImage.raycastTarget = false;
+
+            reciclajeTitleText = CrearTextoTMP("Title", recObj.transform,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(12f, 13f), new Vector2(-56f, 26f),
+                "¡RECICLAJE CORRECTO!", 18.5f, FontStyles.Bold, SuccessBrightColor, TextAlignmentOptions.Left);
+            reciclajeTitleText.characterSpacing = 1.4f;
+
+            reciclajeSubText = CrearTextoTMP("Subtitle", recObj.transform,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(12f, -13f), new Vector2(-56f, 24f),
+                "Residuo clasificado correctamente  ·  +10 puntos", 14.5f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Left);
+
+            // --- 4. PÍLDORA COMPACTA DE OBJETIVO DE RECICLAJE (RESIDUOS: 0 / 2) BAJO EL HUD DE VIDAS ---
+            GameObject objCard = new GameObject("HUD_ObjetivoReciclaje");
+            objCard.transform.SetParent(parentCanvas, false);
+            RectTransform objRt = objCard.AddComponent<RectTransform>();
+            objRt.anchorMin = new Vector2(1f, 1f);
+            objRt.anchorMax = new Vector2(1f, 1f);
+            objRt.pivot = new Vector2(1f, 1f);
+            objRt.anchoredPosition = new Vector2(-28f, -96f);
+            objRt.sizeDelta = new Vector2(anchoPanel, 42f);
+
+            objetivoGroup = objCard.AddComponent<CanvasGroup>();
+            objetivoGroup.interactable = false;
+            objetivoGroup.blocksRaycasts = false;
+
+            Image objBg = objCard.AddComponent<Image>();
+            objBg.sprite = spriteTarjeta;
+            objBg.type = Image.Type.Sliced;
+            objBg.color = BgNormalColor;
+            objBg.raycastTarget = false;
+
+            GameObject objOut = new GameObject("Outline");
+            objOut.transform.SetParent(objCard.transform, false);
+            RectTransform objOutRt = objOut.AddComponent<RectTransform>();
+            objOutRt.anchorMin = Vector2.zero;
+            objOutRt.anchorMax = Vector2.one;
+            objOutRt.offsetMin = Vector2.zero;
+            objOutRt.offsetMax = Vector2.zero;
+            objetivoOutlineImage = objOut.AddComponent<Image>();
+            objetivoOutlineImage.sprite = spriteBorde;
+            objetivoOutlineImage.type = Image.Type.Sliced;
+            objetivoOutlineImage.color = OutlineBronzeColor;
+            objetivoOutlineImage.raycastTarget = false;
+
+            GameObject objBar = new GameObject("LeftBar");
+            objBar.transform.SetParent(objCard.transform, false);
+            RectTransform objBarRt = objBar.AddComponent<RectTransform>();
+            objBarRt.anchorMin = new Vector2(0f, 0.5f);
+            objBarRt.anchorMax = new Vector2(0f, 0.5f);
+            objBarRt.pivot = new Vector2(0.5f, 0.5f);
+            objBarRt.anchoredPosition = new Vector2(14f, 0f);
+            objBarRt.sizeDelta = new Vector2(4.5f, 24f);
+            objetivoLeftBarImage = objBar.AddComponent<Image>();
+            objetivoLeftBarImage.color = AccentGoldColor;
+            objetivoLeftBarImage.raycastTarget = false;
+
+            TMP_Text objLbl = CrearTextoTMP("LabelResiduos", objCard.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(28f, 0f), new Vector2(150f, 24f),
+                "RESIDUOS NIVEL 1", 12.5f, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Left);
+            objLbl.characterSpacing = 2.2f;
+
+            int metaInicial = GameManager.Instance != null ? GameManager.Instance.BasurasMetaNivel : 2;
+            objetivoCountText = CrearTextoTMP("CountResiduos", objCard.transform,
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(-18f, 0f), new Vector2(72f, 24f),
+                "0 / " + metaInicial, 15.5f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Right);
+
+            // --- 5. VENTANA DE VICTORIA DE RESPALDO (solo si la escena no tiene MenuPausaJuegoController) ---
+            fallbackWinRoot = new GameObject("HUD_VictoriaFallback");
+            fallbackWinRoot.transform.SetParent(parentCanvas, false);
+            RectTransform fwRt = fallbackWinRoot.AddComponent<RectTransform>();
+            fwRt.anchorMin = Vector2.zero;
+            fwRt.anchorMax = Vector2.one;
+            fwRt.offsetMin = Vector2.zero;
+            fwRt.offsetMax = Vector2.zero;
+            Image fwDim = fallbackWinRoot.AddComponent<Image>();
+            fwDim.color = new Color(0.03f, 0.025f, 0.02f, 0.84f);
+
+            GameObject fwCard = new GameObject("Card");
+            fwCard.transform.SetParent(fallbackWinRoot.transform, false);
+            RectTransform fwcRt = fwCard.AddComponent<RectTransform>();
+            fwcRt.anchorMin = new Vector2(0.5f, 0.5f);
+            fwcRt.anchorMax = new Vector2(0.5f, 0.5f);
+            fwcRt.sizeDelta = new Vector2(680f, 340f);
+            Image fwcBg = fwCard.AddComponent<Image>();
+            fwcBg.sprite = spriteTarjeta;
+            fwcBg.type = Image.Type.Sliced;
+            fwcBg.color = BgNormalColor;
+
+            GameObject fwOut = new GameObject("Outline");
+            fwOut.transform.SetParent(fwCard.transform, false);
+            RectTransform fwoRt = fwOut.AddComponent<RectTransform>();
+            fwoRt.anchorMin = Vector2.zero;
+            fwoRt.anchorMax = Vector2.one;
+            fwoRt.offsetMin = Vector2.zero;
+            fwoRt.offsetMax = Vector2.zero;
+            Image fwoImg = fwOut.AddComponent<Image>();
+            fwoImg.sprite = spriteBorde;
+            fwoImg.type = Image.Type.Sliced;
+            fwoImg.color = AccentGoldColor;
+
+            CrearTextoTMP("Eyebrow", fwCard.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -34f), new Vector2(560f, 24f),
+                "MISIÓN CUMPLIDA  ·  NIVEL 01 COMPLETADO", 14f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Center);
+
+            CrearTextoTMP("Title", fwCard.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -74f), new Vector2(580f, 48f),
+                "¡NIVEL 1 COMPLETADO!", 36f, FontStyles.Bold, SuccessBrightColor, TextAlignmentOptions.Center);
+
+            fallbackWinStatsText = CrearTextoTMP("Stats", fwCard.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -18f), new Vector2(580f, 92f),
+                "", 18f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Center);
+
+            fallbackWinRoot.SetActive(false);
+        }
+
+        private Transform ObtenerOCrearCanvasHUD()
+        {
+            // Coloca el HUD en el mismo Canvas de WaterAlertHUDController / MenuPausaJuegoController
+            // para compartir resolución de referencia (1920x1080) y quedar debajo del menú de pausa.
+            WaterAlertHUDController waterAlert = FindFirstObjectByType<WaterAlertHUDController>();
+            if (waterAlert != null && waterAlert.transform.parent != null)
+            {
+                return waterAlert.transform.parent;
+            }
+
+            GameObject canvasObj = new GameObject("Canvas_VidasHUD");
+            canvasObj.transform.SetParent(transform, false);
+            Canvas c = canvasObj.AddComponent<Canvas>();
+            c.renderMode = RenderMode.ScreenSpaceOverlay;
+            c.sortingOrder = 40;
+
+            CanvasScaler scaler = canvasObj.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            return canvasObj.transform;
+        }
+
+        private TMP_Text CrearTextoTMP(
+            string nombre,
+            Transform padre,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Vector2 pivot,
+            Vector2 anchoredPos,
+            Vector2 sizeDelta,
+            string contenido,
+            float fontSize,
+            FontStyles estilo,
+            Color color,
+            TextAlignmentOptions alineacion)
+        {
+            GameObject go = new GameObject(nombre);
+            go.transform.SetParent(padre, false);
+            RectTransform rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = pivot;
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = sizeDelta;
+
+            TextMeshProUGUI tmp = go.AddComponent<TextMeshProUGUI>();
+            if (fuenteMenu != null) tmp.font = fuenteMenu;
+            tmp.text = contenido;
+            tmp.fontSize = fontSize;
+            tmp.fontStyle = estilo;
+            tmp.color = color;
+            tmp.alignment = alineacion;
+            tmp.raycastTarget = false;
+            return tmp;
+        }
+
+        // ==================== GENERACIÓN PROCEDURAL DE CORAZONES 128x128 ====================
+
+        private void ConstruirSpritesCorazones()
+        {
+            spriteCorazonLleno = CrearSpriteCorazon(lleno: true);
+            spriteCorazonVacio = CrearSpriteCorazon(lleno: false);
+        }
+
+        /// <summary>
+        /// Genera un icono de corazón de alta definición (128x128) mediante curva SDF suave,
+        /// con degradado carmesí rubí, reflejo especular superior y fileteado bronce antiguo.
+        /// </summary>
+        private static Sprite CrearSpriteCorazon(bool lleno)
+        {
+            const int res = 128;
+            Texture2D tex = new Texture2D(res, res, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color cTop = new Color(0.95f, 0.27f, 0.24f, 1f);
+            Color cBot = new Color(0.56f, 0.08f, 0.11f, 1f);
+            Color cRimGold = new Color(0.89f, 0.71f, 0.42f, 1f);
+            Color cSpec = new Color(1.0f, 0.86f, 0.80f, 1f);
+            Color cGlow = new Color(0.92f, 0.22f, 0.19f, 0.34f);
+
+            Color cVacioCentro = new Color(0.11f, 0.085f, 0.07f, 0.62f);
+            Color cVacioBorde = new Color(0.50f, 0.39f, 0.26f, 0.82f);
+
+            for (int py = 0; py < res; py++)
+            {
+                for (int px = 0; px < res; px++)
+                {
+                    // Coordenadas normalizadas centradas exactamente en el corazón (ocupa ~75% con halo limpio)
+                    float u = ((px + 0.5f) / res) * 2f - 1f;
+                    float v = ((py + 0.5f) / res) * 2f - 1f;
+
+                    float d = DistanciaCorazonSDF(u * 0.78f, v * 0.78f + 0.552f);
+
+                    if (lleno)
+                    {
+                        if (d < 0.012f)
+                        {
+                            // Antialiasing en el borde exterior
+                            float alpha = Mathf.Clamp01((0.012f - d) / 0.026f);
+
+                            // Degradado vertical rubí -> carmesí
+                            float tGrad = Mathf.Clamp01((v + 0.72f) / 1.42f);
+                            Color col = Color.Lerp(cBot, cTop, tGrad);
+
+                            // Profundidad sutil en el borde interior
+                            float bordeOscuro = Mathf.Clamp01((-d) / 0.12f);
+                            col = Color.Lerp(col * 0.72f, col, bordeOscuro);
+
+                            // Fileteado metálico bronce/oro sutil en el contorno
+                            float rimMask = Mathf.Exp(-Mathf.Pow((d + 0.026f) / 0.022f, 2f));
+                            col = Color.Lerp(col, cRimGold, rimMask * 0.56f);
+
+                            // Reflejo especular suave en el lóbulo superior izquierdo
+                            float dxS = (u + 0.34f) * 2.0f;
+                            float dyS = (v - 0.30f) * 2.5f;
+                            float spec = Mathf.Exp(-(dxS * dxS + dyS * dyS) * 2.3f);
+                            col = Color.Lerp(col, cSpec, spec * 0.65f);
+
+                            // Micro-brillo secundario en el lóbulo derecho
+                            float dxS2 = (u - 0.36f) * 2.6f;
+                            float dyS2 = (v - 0.28f) * 2.8f;
+                            float spec2 = Mathf.Exp(-(dxS2 * dxS2 + dyS2 * dyS2) * 3.0f);
+                            col = Color.Lerp(col, cSpec, spec2 * 0.24f);
+
+                            col.a = alpha;
+                            tex.SetPixel(px, py, col);
+                        }
+                        else
+                        {
+                            // Halo exterior cálido sutil
+                            float halo = Mathf.Exp(-Mathf.Pow((d - 0.012f) / 0.11f, 2f));
+                            Color g = cGlow;
+                            g.a *= halo;
+                            tex.SetPixel(px, py, g);
+                        }
+                    }
+                    else
+                    {
+                        // Corazón perdido: cavidad oscura tallada con contorno bronce
+                        if (d < 0.014f)
+                        {
+                            float alphaOut = Mathf.Clamp01((0.014f - d) / 0.026f);
+                            float enBorde = Mathf.Clamp01((d + 0.095f) / 0.032f);
+                            Color col = Color.Lerp(cVacioCentro, cVacioBorde, enBorde);
+                            col.a *= alphaOut;
+                            tex.SetPixel(px, py, col);
+                        }
+                        else
+                        {
+                            tex.SetPixel(px, py, Color.clear);
+                        }
+                    }
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
+        /// Campo de distancia firmado (SDF) exacto de un corazón simétrico estilizado (y en [0..1.10]).
+        /// Negativo = interior del corazón, positivo = exterior.
+        /// </summary>
+        private static float DistanciaCorazonSDF(float x, float y)
+        {
+            x = Mathf.Abs(x);
+
+            if (y + x > 1.0f)
+            {
+                float dx = x - 0.25f;
+                float dy = y - 0.75f;
+                return Mathf.Sqrt(dx * dx + dy * dy) - 0.35355339f; // sqrt(2)/4
+            }
+
+            float d1x = x;
+            float d1y = y - 1.0f;
+            float d1 = d1x * d1x + d1y * d1y;
+
+            float m = 0.5f * Mathf.Max(x + y, 0f);
+            float d2x = x - m;
+            float d2y = y - m;
+            float d2 = d2x * d2x + d2y * d2y;
+
+            return Mathf.Sqrt(Mathf.Min(d1, d2)) * Mathf.Sign(x - y);
+        }
+
+        private static Sprite CrearSpriteRectRedondeado(bool soloBorde)
+        {
+            const int res = 64;
+            const float radio = 10f;
+            const float grosor = 2.5f;
+            Texture2D tex = new Texture2D(res, res, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            float mitad = res * 0.5f;
+            float halfBox = mitad - radio - 1f;
+
+            for (int y = 0; y < res; y++)
+            {
+                for (int x = 0; x < res; x++)
+                {
+                    float dx = Mathf.Abs(x + 0.5f - mitad) - halfBox;
+                    float dy = Mathf.Abs(y + 0.5f - mitad) - halfBox;
+                    float qx = Mathf.Max(dx, 0f);
+                    float qy = Mathf.Max(dy, 0f);
+                    float dist = Mathf.Sqrt(qx * qx + qy * qy) + Mathf.Min(Mathf.Max(dx, dy), 0f) - radio;
+
+                    float alpha;
+                    if (soloBorde)
+                    {
+                        float outA = Mathf.Clamp01(0.5f - dist);
+                        float inA = Mathf.Clamp01(dist + grosor + 0.5f);
+                        alpha = outA * inA;
+                    }
+                    else
+                    {
+                        alpha = Mathf.Clamp01(0.5f - dist);
+                    }
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, res, res), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(14, 14, 14, 14));
+        }
+    }
+}

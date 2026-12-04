@@ -7,8 +7,8 @@ public class TrashItem : MonoBehaviour
     public TipoBasura tipoResiduo;
 
     [Header("Aura Luminosa del Residuo")]
-    public float intensidadLuzBase = 2.0f;
-    public float rangoLuz = 3.5f;
+    public float intensidadLuzBase = 0.42f;
+    public float rangoLuz = 2.0f;
 
     private Light luzAura;
     private ParticleSystem sistemaChispas;
@@ -21,6 +21,8 @@ public class TrashItem : MonoBehaviour
 
     void Start()
     {
+        intensidadLuzBase = Mathf.Min(intensidadLuzBase, 0.48f);
+        rangoLuz = Mathf.Min(rangoLuz, 2.1f);
         colorAura = ObtenerColorPorTipo(tipoResiduo);
         CrearAuraLuminosa();
     }
@@ -33,25 +35,25 @@ public class TrashItem : MonoBehaviour
             enManoDelJugador = true;
         }
 
-        // Pulso suave de la luz 3D para que resalte en la noche de tormenta
+        // Pulso suave y discreto de la luz 3D para resaltar el residuo sin tapar su diseño
         if (luzAura != null)
         {
-            float pulso = 0.5f + 0.5f * Mathf.Sin(Time.time * 4.0f + GetInstanceID());
-            float intensidadObjetivo = enManoDelJugador ? 0.65f : (intensidadLuzBase + pulso * 0.75f);
+            float pulso = 0.5f + 0.5f * Mathf.Sin(Time.time * 3.2f + GetInstanceID());
+            float intensidadObjetivo = enManoDelJugador ? 0.18f : (intensidadLuzBase + pulso * 0.16f);
             luzAura.intensity = Mathf.Lerp(luzAura.intensity, intensidadObjetivo, Time.deltaTime * 6f);
-            luzAura.range = enManoDelJugador ? 1.8f : rangoLuz;
+            luzAura.range = enManoDelJugador ? 1.2f : rangoLuz;
         }
 
-        // Emitir halo circular en el suelo mientras la basura no haya sido recogida
+        // Emitir halo circular sutil en el suelo mientras la basura no haya sido recogida
         if (!enManoDelJugador && sistemaHaloSuelo != null && Time.time >= tiempoSiguienteHalo)
         {
-            tiempoSiguienteHalo = Time.time + 0.85f;
+            tiempoSiguienteHalo = Time.time + 1.15f;
             ParticleSystem.EmitParams ep = new ParticleSystem.EmitParams
             {
                 position = transform.position + Vector3.up * 0.04f,
-                startSize = 0.95f,
+                startSize = 0.82f,
                 startLifetime = 0.95f,
-                startColor = new Color(colorAura.r, colorAura.g, colorAura.b, 0.70f)
+                startColor = new Color(colorAura.r, colorAura.g, colorAura.b, 0.34f)
             };
             sistemaHaloSuelo.Emit(ep, 1);
         }
@@ -74,14 +76,33 @@ public class TrashItem : MonoBehaviour
 
     private void CrearAuraLuminosa()
     {
-        // Iluminar ligeramente el material de la basura
-        rendBasura = GetComponentInChildren<Renderer>();
+        // Iluminar ligeramente el material de la basura (prefiriendo SkinnedMeshRenderer si usa ProceduralBodyRig)
+        ProceduralBodyRig rigBasura = GetComponentInChildren<ProceduralBodyRig>();
+        if (rigBasura != null && rigBasura.RendererActivo != null)
+        {
+            rendBasura = rigBasura.RendererActivo;
+        }
+        else
+        {
+            Renderer[] renderers = GetComponentsInChildren<Renderer>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r != null && r.enabled && !(r is ParticleSystemRenderer))
+                {
+                    rendBasura = r;
+                    break;
+                }
+            }
+        }
+
         if (rendBasura != null && rendBasura.material != null)
         {
             rendBasura.material.EnableKeyword("_EMISSION");
             if (rendBasura.material.HasProperty("_EmissionColor"))
             {
-                rendBasura.material.SetColor("_EmissionColor", colorAura * 0.45f);
+                // Emisión muy sutil para no lavar las texturas ni ocultar el diseño 3D
+                rendBasura.material.SetColor("_EmissionColor", colorAura * 0.06f);
             }
         }
 
@@ -131,17 +152,17 @@ public class TrashItem : MonoBehaviour
         mainChispas.scalingMode = ParticleSystemScalingMode.Local;
         mainChispas.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.6f);
         mainChispas.startSpeed = new ParticleSystem.MinMaxCurve(0.25f, 0.65f);
-        mainChispas.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
-        mainChispas.gravityModifier = -0.18f; // Suben suavemente
+        mainChispas.startSize = new ParticleSystem.MinMaxCurve(0.028f, 0.058f);
+        mainChispas.gravityModifier = -0.16f; // Suben suavemente
         mainChispas.startColor = new ParticleSystem.MinMaxGradient(
-            colorAura,
-            Color.Lerp(colorAura, Color.white, 0.55f)
+            new Color(colorAura.r, colorAura.g, colorAura.b, 0.65f),
+            Color.Lerp(colorAura, Color.white, 0.20f)
         );
-        mainChispas.maxParticles = 60;
+        mainChispas.maxParticles = 32;
 
         var emisionChispas = sistemaChispas.emission;
         emisionChispas.enabled = true;
-        emisionChispas.rateOverTime = 14f;
+        emisionChispas.rateOverTime = 6f;
 
         var formaChispas = sistemaChispas.shape;
         formaChispas.enabled = true;
@@ -174,8 +195,8 @@ public class TrashItem : MonoBehaviour
             },
             new GradientAlphaKey[] {
                 new GradientAlphaKey(0f, 0f),
-                new GradientAlphaKey(0.95f, 0.2f),
-                new GradientAlphaKey(0.85f, 0.7f),
+                new GradientAlphaKey(0.48f, 0.2f),
+                new GradientAlphaKey(0.38f, 0.7f),
                 new GradientAlphaKey(0f, 1f)
             }
         );
@@ -231,8 +252,8 @@ public class TrashItem : MonoBehaviour
             },
             new GradientAlphaKey[] {
                 new GradientAlphaKey(0f, 0f),
-                new GradientAlphaKey(0.75f, 0.2f),
-                new GradientAlphaKey(0.35f, 0.7f),
+                new GradientAlphaKey(0.42f, 0.2f),
+                new GradientAlphaKey(0.20f, 0.7f),
                 new GradientAlphaKey(0f, 1f)
             }
         );

@@ -59,6 +59,7 @@ public class DetectorAgua : MonoBehaviour
     private float tiempoInicioRelampago = -10f;
     private float duracionRelampagoActual = 0.45f;
     private float tiempoSiguienteGotaLluviaOnda = 0f;
+    private float proximoTruenoAguaPermitido = 0f;
 
     // Sistema de Apliques / Luces de Pared con Suspenso Dinámico
     private class LuzParedSuspenso
@@ -184,10 +185,14 @@ public class DetectorAgua : MonoBehaviour
                 estaEnAgua = true;
                 Debug.Log("¡CUIDADO! Has pisado el agua. El monstruo escuchó el ruido.");
 
-                // Salpicadura fuerte al caer o entrar al agua y relámpago dramático
+                // Salpicadura fuerte al caer o entrar al agua y relámpago con enfriamiento para evitar ruido repetitivo
                 EmitirSalpicadura(puntoContacto, 30, 2.9f, 1.25f);
                 EmitirOnda(puntoContacto, 0.85f, 1.3f);
-                DispararRelampago();
+                if (Time.time >= proximoTruenoAguaPermitido)
+                {
+                    DispararRelampago();
+                    proximoTruenoAguaPermitido = Time.time + 12f;
+                }
                 tiempoSiguienteSalpicadura = Time.time + 0.2f;
             }
             else if (Time.time - ultimoTiempoEnAire < 0.15f)
@@ -632,7 +637,7 @@ public class DetectorAgua : MonoBehaviour
         fuenteTrueno = objTrueno.AddComponent<AudioSource>();
         fuenteTrueno.playOnAwake = false;
         fuenteTrueno.spatialBlend = 0f;
-        fuenteTrueno.volume = 0.65f;
+        fuenteTrueno.volume = 0.28f;
         clipTrueno = CrearClipTrueno();
 
         // Primer relámpago a los pocos segundos de iniciar para lucir el efecto
@@ -775,7 +780,7 @@ public class DetectorAgua : MonoBehaviour
         if (fuenteTrueno != null && clipTrueno != null)
         {
             fuenteTrueno.pitch = Random.Range(0.82f, 1.12f);
-            fuenteTrueno.PlayOneShot(clipTrueno, Random.Range(0.55f, 0.80f));
+            fuenteTrueno.PlayOneShot(clipTrueno, Random.Range(0.45f, 0.70f));
         }
     }
 
