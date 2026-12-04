@@ -84,6 +84,76 @@ public class MonsterAI : MonoBehaviour
     public bool TieneInmunidad => Time.time < tiempoFinInmunidad;
     public float TiempoRestanteCartelAtrapar => Mathf.Max(0f, tiempoCartelAtrapar - Time.time);
 
+    /// <summary>
+    /// Actualiza el punto seguro donde reaparece el jugador tras perder una vida (checkpoint de fase).
+    /// </summary>
+    public void ActualizarPuntoRespawnSeguro(Vector3 nuevaPos, Quaternion nuevaRot)
+    {
+        posicionInicialJugador = nuevaPos;
+        rotacionInicialJugador = nuevaRot;
+    }
+
+    /// <summary>
+    /// Aplica pérdida de 1 vida por caída al agua ácida de la Fase 1 y devuelve al jugador a la última plataforma segura.
+    /// </summary>
+    public bool AplicarDanoPorAcido()
+    {
+        if (juegoTerminado || enSecuenciaAtrapar || Time.time < tiempoFinInmunidad) return false;
+        if (jugador == null) return false;
+
+        vidasActuales = Mathf.Max(0, vidasActuales - 1);
+
+        // Si llevaba basura en la mano al caer al ácido, devolverla a su plataforma de origen para evitar bloquear la fase
+        if (playerPickup != null && playerPickup.basuraEnMano != null)
+        {
+            TrashFlee fleeBasura = playerPickup.basuraEnMano.GetComponent<TrashFlee>();
+            playerPickup.SoltarBasura();
+            if (fleeBasura != null)
+            {
+                fleeBasura.RegresarAPosicionInicial();
+            }
+        }
+
+        SneakyRecycling.UI.VidasHUDController.MostrarFlashAcido(vidasActuales <= 0 ? 0.92f : 0.72f);
+
+        if (vidasActuales <= 0)
+        {
+            GameManager.AsegurarInstancia().CongelarTiempoPorDerrota();
+            juegoTerminado = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            Time.timeScale = 0f;
+            Debug.Log("¡GAME OVER! Caíste al agua ácida y perdiste tu última vida.");
+            return true;
+        }
+
+        // Devolver al jugador a la plataforma segura / checkpoint actual
+        if (playerController != null) playerController.enabled = false;
+        jugador.position = posicionInicialJugador + Vector3.up * 0.22f;
+        jugador.rotation = rotacionInicialJugador;
+        Physics.SyncTransforms();
+        if (playerController != null) playerController.enabled = true;
+
+        if (playerControllerScript != null)
+        {
+            playerControllerScript.ResetearRotacionCamara();
+            playerControllerScript.enabled = true;
+        }
+        if (playerPickup != null)
+        {
+            playerPickup.enabled = true;
+        }
+
+        if (detectorAgua != null) detectorAgua.estaEnAgua = false;
+        persiguiendo = false;
+        investigando = false;
+        tiempoFinInmunidad = Time.time + tiempoInmunidadRespawn;
+
+        SneakyRecycling.UI.VidasHUDController.MostrarAvisoAcido(vidasActuales);
+        Debug.Log("¡Caíste al agua ácida! Vidas restantes: " + vidasActuales);
+        return true;
+    }
+
     // Texturas generadas para la interfaz y efectos de pantalla
     private Texture2D texVinetaRoja;
     private Texture2D texFondoHUD;
@@ -587,8 +657,8 @@ public class MonsterAI : MonoBehaviour
     // Reconstruye automáticamente el NavMesh sobre todo el plano de agua ampliado y registra TODOS los muros y obstáculos del escenario
     private void ActualizarNavMeshMapaCompleto()
     {
-        // Incluir Paredes y Recolectores además de Columnas, CasasCirculares y Plataformas para que jamás atraviese muros
-        string[] contenedoresObstaculos = { "Paredes", "Columnas", "CasasCirculares", "Plataformas", "Recolectores" };
+        // Incluir Paredes, Recolectores y Tachos_Fases además de Columnas, CasasCirculares y Plataformas para que jamás atraviese muros
+        string[] contenedoresObstaculos = { "Paredes", "Columnas", "CasasCirculares", "Plataformas", "Recolectores", "Tachos_Fases" };
         foreach (string nombre in contenedoresObstaculos)
         {
             GameObject grupo = GameObject.Find(nombre);
