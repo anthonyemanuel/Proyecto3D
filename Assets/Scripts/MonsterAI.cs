@@ -10,6 +10,10 @@ public class MonsterAI : MonoBehaviour
     public float velocidadTranquilo = 1.5f;   // Velocidad lenta cuando patrulla
     public float velocidadCorriendo = 4.5f;   // Velocidad rápida cuando escucha ruido
 
+    [Header("Tamaño del Monstruo")]
+    [Tooltip("Multiplicador visual sobre el modelo del monstruo para que se vea imponente frente al niño.")]
+    public float factorEscalaMonstruo = 2.40f;
+
     [Header("Referencias")]
     public Transform jugador;
     public DetectorAgua detectorAgua;
@@ -75,6 +79,15 @@ public class MonsterAI : MonoBehaviour
     private float alturaCaraMonstruo = 1.25f;
     private bool juegoTerminado = false;
 
+    // Perfil de agresividad por fase (Fase 2 = menos agresivo, Fase 3 = furia completa)
+    private int faseActualMonstruo = 3;
+    private float distanciaAudicionMaxima = 999f;
+    private float retrasoReaccionAgua = 0f;
+    private float tiempoEnAguaContinuo = 0f;
+    private bool modoAgresivoActivo = true;
+    private bool alturaReajustadaEnLateStart = false;
+    private bool escalaVisualAplicada = false;
+
     public static bool UsarGameOverExterno = false;
     public bool JuegoTerminado => juegoTerminado;
     public int VidasActuales => vidasActuales;
@@ -91,6 +104,68 @@ public class MonsterAI : MonoBehaviour
     {
         posicionInicialJugador = nuevaPos;
         rotacionInicialJugador = nuevaRot;
+    }
+
+    /// <summary>
+    /// Reubica al monstruo en la zona de la fase activa y ajusta su agresividad
+    /// (Fase 2: cauteloso y más lento; Fase 3: rápido, alerta y agresivo).
+    /// </summary>
+    public void ConfigurarFaseMonstruo(int fase, Vector3 puntoPatrullaInicial, bool agresivo)
+    {
+        faseActualMonstruo = fase;
+        modoAgresivoActivo = agresivo;
+        posicionInicialMonstruo = puntoPatrullaInicial;
+
+        if (!agresivo)
+        {
+            // FASE 2: Presente en la Galería Central, pero menos agresivo y más lento
+            velocidadTranquilo = 1.15f;
+            velocidadCorriendo = 2.10f;
+            tiempoInvestigando = 2.0f;
+            radioPatrulla = 14.0f;
+            distanciaAudicionMaxima = 19.5f;
+            retrasoReaccionAgua = 0.50f;
+            intensidadLuzPatrulla = 0.55f;
+            intensidadLuzPersecucion = 1.45f;
+        }
+        else
+        {
+            // FASE 3: Agresivo, veloz y con oído en toda la Arena del Monstruo
+            velocidadTranquilo = 1.85f;
+            velocidadCorriendo = 4.10f;
+            tiempoInvestigando = 4.5f;
+            radioPatrulla = 20.0f;
+            distanciaAudicionMaxima = 999f;
+            retrasoReaccionAgua = 0.0f;
+            intensidadLuzPatrulla = 0.72f;
+            intensidadLuzPersecucion = 2.15f;
+        }
+
+        persiguiendo = false;
+        investigando = false;
+        tiempoEnAguaContinuo = 0f;
+        tiempoFinInvestigacion = 0f;
+        tiempoFinDesvio = 0f;
+
+        if (agente != null && agente.isOnNavMesh)
+        {
+            agente.speed = velocidadTranquilo;
+            agente.isStopped = false;
+            Vector3 destinoValido = PuntoValido(puntoPatrullaInicial);
+            agente.Warp(destinoValido);
+            ultimaPosicionSinPared = transform.position;
+            ultimaPosicionMonstruo = transform.position;
+            GenerarNuevoPuntoPatrulla();
+        }
+        else
+        {
+            transform.position = puntoPatrullaInicial;
+            ultimaPosicionSinPared = transform.position;
+            ultimaPosicionMonstruo = transform.position;
+        }
+
+        AjustarAlturaMonstruoSobreSuelo();
+        Debug.Log("[MonsterAI] Monstruo configurado para Fase " + fase + " (Agresivo=" + agresivo + ", velCorrer=" + velocidadCorriendo + ")");
     }
 
     /// <summary>
@@ -154,10 +229,9 @@ public class MonsterAI : MonoBehaviour
         return true;
     }
 
-    // Texturas generadas para la interfaz y efectos de pantalla
+    // Texturas generadas para los efectos de pantalla (viñeta roja y corte del screamer)
     private Texture2D texVinetaRoja;
     private Texture2D texFondoHUD;
-    private Texture2D texBordeHUD;
 
     // Componentes del Aura de Pesadilla 3D
     private Light luzAura;
@@ -176,19 +250,22 @@ public class MonsterAI : MonoBehaviour
 
         agente = GetComponent<NavMeshAgent>();
         agente.speed = velocidadTranquilo;
-        agente.radius = 0.28f;
+        agente.radius = 0.42f;
+        agente.height = 1.65f;
         agente.autoRepath = true;
         agente.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
         radioPatrulla = Mathf.Max(radioPatrulla, 18.0f);
+        distanciaAtrapar = Mathf.Max(distanciaAtrapar, 1.85f);
         ultimaPosicionMonstruo = transform.position;
         ultimaPosicionSinPared = transform.position;
 
         SphereCollider colMonstruo = GetComponent<SphereCollider>();
         if (colMonstruo != null)
         {
-            colMonstruo.radius = 0.28f;
+            colMonstruo.radius = 0.45f;
         }
 
+        AplicarEscalaImponenteMonstruo();
         ActualizarNavMeshMapaCompleto();
         AjustarAlturaMonstruoSobreSuelo();
 
@@ -257,6 +334,20 @@ public class MonsterAI : MonoBehaviour
         if (jugador == null || detectorAgua == null) return;
         if (!agente.isOnNavMesh) return;
 
+        // Revalidar altura real sobre el agua una vez que el rig procedural terminó de inicializar
+        if (!alturaReajustadaEnLateStart)
+        {
+            alturaReajustadaEnLateStart = true;
+            AjustarAlturaMonstruoSobreSuelo();
+        }
+
+        // Si el jugador está leyendo un pergamino, no perseguir ni atrapar mientras lee
+        if (PergaminoInteractivo.HayPergaminoAbierto)
+        {
+            if (agente.isOnNavMesh) agente.velocity = Vector3.zero;
+            return;
+        }
+
         // Desvanecer suavemente el flash rojo de susto
         if (intensidadFlashRojo > 0f)
         {
@@ -289,20 +380,39 @@ public class MonsterAI : MonoBehaviour
         // Comprobar si el monstruo alcanza al jugador (SOLO puede atraparte si estás dentro del agua, nunca en una plataforma)
         float distanciaAlJugador = Vector3.Distance(transform.position, jugador.position);
         bool tieneInmunidad = Time.time < tiempoFinInmunidad;
+        bool enAguaNoAcida = detectorAgua.estaEnAgua && !ZonaAguaAcida.EstaEnZonaAcida(jugador.position);
 
-        if (!tieneInmunidad && detectorAgua.estaEnAgua && persiguiendo && distanciaAlJugador <= distanciaAtrapar)
+        if (enAguaNoAcida)
+        {
+            tiempoEnAguaContinuo += Time.deltaTime;
+        }
+        else
+        {
+            tiempoEnAguaContinuo = 0f;
+        }
+
+        bool escuchoAlJugador = enAguaNoAcida
+            && !tieneInmunidad
+            && distanciaAlJugador <= distanciaAudicionMaxima
+            && (persiguiendo || tiempoEnAguaContinuo >= retrasoReaccionAgua);
+
+        if (!tieneInmunidad && enAguaNoAcida && persiguiendo && distanciaAlJugador <= distanciaAtrapar)
         {
             IniciarSecuenciaAtrapar();
             return;
         }
 
-        // ESTADO 1: El jugador pisó el AGUA (hace ruido -> el monstruo corre hacia él)
-        if (detectorAgua.estaEnAgua && !tieneInmunidad)
+        // ESTADO 1: El jugador pisó el AGUA dentro del alcance auditivo del monstruo
+        if (escuchoAlJugador)
         {
             if (!persiguiendo)
             {
                 persiguiendo = true;
                 investigando = false;
+                agente.speed = velocidadCorriendo;
+            }
+            else if (Mathf.Abs(agente.speed - velocidadCorriendo) > 0.05f)
+            {
                 agente.speed = velocidadCorriendo;
             }
 
@@ -430,8 +540,11 @@ public class MonsterAI : MonoBehaviour
         float dur = Mathf.Max(0.1f, duracionSusto);
         float p = Mathf.Clamp01((Time.time - tiempoInicioScreamer) / dur);
 
-        // Embestida del monstruo directamente hacia la cámara (de 1.75m hasta 0.92m con vibración feroz)
-        float distFrente = Mathf.Lerp(1.75f, 0.92f, 1f - Mathf.Pow(1f - Mathf.Clamp01(p * 2.2f), 3f));
+        // Embestida del monstruo directamente hacia la cámara adaptada a su tamaño real para llenar la pantalla sin atravesar la lente
+        float esc = Mathf.Max(1f, factorEscalaMonstruo);
+        float distInicio = 1.55f + esc * 0.55f;
+        float distFin = 0.72f + esc * 0.48f;
+        float distFrente = Mathf.Lerp(distInicio, distFin, 1f - Mathf.Pow(1f - Mathf.Clamp01(p * 2.2f), 3f));
         float temblorLat = Mathf.Sin(Time.time * 46f) * 0.09f;
         float saltoFuria = Mathf.Abs(Mathf.Sin(Time.time * 24f)) * 0.14f;
 
@@ -494,11 +607,11 @@ public class MonsterAI : MonoBehaviour
             playerPickup.enabled = false;
         }
 
-        // Calcular altura aproximada de la cara del monstruo para encuadrarlo perfecto en pantalla
-        if (rendererMonstruo != null)
+        // Mantener la altura real medida de la cara del monstruo (sin el inflado 1.6x del SkinnedMeshRenderer)
+        if (alturaCaraMonstruo <= 0.1f && rendererMonstruo != null)
         {
             Bounds b = rendererMonstruo.bounds;
-            alturaCaraMonstruo = Mathf.Clamp((b.max.y - transform.position.y) * 0.74f, 0.65f, 1.85f);
+            alturaCaraMonstruo = Mathf.Clamp((b.max.y - transform.position.y) * 0.65f, 0.30f, 1.85f);
         }
 
         // Dirección horizontal del screamer (desde el jugador hacia donde llegó el monstruo)
@@ -626,16 +739,25 @@ public class MonsterAI : MonoBehaviour
     {
         if (!agente.isOnNavMesh) return;
 
-        // Probamos varias veces hasta encontrar un punto sobre el mapa de caminos
-        for (int i = 0; i < 10; i++)
+        // En Fase 2 centramos la patrulla entre la Gran Galería Central y el Hall Medio-Oeste (jamás entrar al ácido de Fase 1)
+        Vector3 centroPatrulla = (faseActualMonstruo == 2) ? posicionInicialMonstruo : transform.position;
+        float radioActual = (faseActualMonstruo == 2) ? Mathf.Max(radioPatrulla, 18.0f) : radioPatrulla;
+
+        // Probamos varias veces hasta encontrar un punto válido y fuera del agua ácida
+        for (int i = 0; i < 16; i++)
         {
-            Vector3 candidato = transform.position + Random.insideUnitSphere * radioPatrulla;
+            Vector3 offset = Random.insideUnitSphere * radioActual;
+            offset.y = 0f;
+            Vector3 candidato = centroPatrulla + offset;
+            candidato.y = 0.85f;
+
             NavMeshHit hit;
-            if (NavMesh.SamplePosition(candidato, out hit, 2.0f, NavMesh.AllAreas))
-            {
-                agente.SetDestination(hit.position);
-                break;
-            }
+            if (!NavMesh.SamplePosition(candidato, out hit, 2.5f, NavMesh.AllAreas)) continue;
+            if (ZonaAguaAcida.EstaEnZonaAcida(hit.position)) continue;
+            if (faseActualMonstruo == 2 && (hit.position.x > 21.5f && hit.position.z > 23.5f)) continue;
+
+            agente.SetDestination(hit.position);
+            break;
         }
 
         // Tiempo antes de cambiar de punto si se queda atascado
@@ -709,41 +831,101 @@ public class MonsterAI : MonoBehaviour
         }
     }
 
-    // Evita que los pies del monstruo queden hundidos debajo de la superficie del agua/suelo
+    // Escala el modelo 3D hijo del monstruo para que se vea imponente frente al niño conservando el NavMeshAgent en escala 1:1
+    private void AplicarEscalaImponenteMonstruo()
+    {
+        if (escalaVisualAplicada) return;
+        escalaVisualAplicada = true;
+
+        float mult = Mathf.Clamp(factorEscalaMonstruo, 1.0f, 4.0f);
+        if (Mathf.Abs(mult - 1.0f) < 0.01f) return;
+
+        ProceduralBodyRig rig = GetComponentInChildren<ProceduralBodyRig>(true);
+        if (rig != null && rig.transform != transform)
+        {
+            rig.transform.localScale *= mult;
+            Vector3 lp = rig.transform.localPosition;
+            rig.transform.localPosition = new Vector3(lp.x * mult, lp.y * mult, lp.z * mult);
+        }
+        else if (transform.childCount > 0)
+        {
+            Transform hijo = transform.GetChild(0);
+            hijo.localScale *= mult;
+            hijo.localPosition *= mult;
+        }
+    }
+
+    // Alinea la base real de la malla del monstruo justo al ras del suelo/agua (sin usar el bounds 1.6x del SkinnedMeshRenderer que lo hacía levitar)
     private void AjustarAlturaMonstruoSobreSuelo()
     {
         if (agente == null) return;
 
-        Renderer rend = null;
-        ProceduralBodyRig rigMonstruo = GetComponentInChildren<ProceduralBodyRig>();
-        if (rigMonstruo != null && rigMonstruo.RendererActivo != null)
+        float minRealY = float.MaxValue;
+        float maxRealY = float.MinValue;
+        bool encontroMalla = false;
+
+        // 1. Medir los vértices reales desde MeshFilter.sharedMesh.bounds (precisión exacta sin inflado de frustum culling)
+        ProceduralBodyRig[] rigs = GetComponentsInChildren<ProceduralBodyRig>(true);
+        for (int i = 0; i < rigs.Length; i++)
         {
-            rend = rigMonstruo.RendererActivo;
-        }
-        else
-        {
-            Renderer[] all = GetComponentsInChildren<Renderer>();
-            for (int i = 0; i < all.Length; i++)
+            if (rigs[i] == null) continue;
+            MeshFilter mf = rigs[i].GetComponent<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null) continue;
+
+            Bounds lb = mf.sharedMesh.bounds;
+            Matrix4x4 l2w = mf.transform.localToWorldMatrix;
+            for (int ix = 0; ix < 2; ix++)
+            for (int iy = 0; iy < 2; iy++)
+            for (int iz = 0; iz < 2; iz++)
             {
-                if (all[i] != null && all[i].enabled && !(all[i] is ParticleSystemRenderer))
-                {
-                    rend = all[i];
-                    break;
-                }
+                Vector3 p = new Vector3(
+                    ix == 0 ? lb.min.x : lb.max.x,
+                    iy == 0 ? lb.min.y : lb.max.y,
+                    iz == 0 ? lb.min.z : lb.max.z
+                );
+                float wy = l2w.MultiplyPoint3x4(p).y;
+                if (wy < minRealY) minRealY = wy;
+                if (wy > maxRealY) maxRealY = wy;
+                encontroMalla = true;
             }
         }
 
-        if (rend != null)
+        // 2. Respaldo si no tiene ProceduralBodyRig
+        if (!encontroMalla)
+        {
+            Renderer[] all = GetComponentsInChildren<Renderer>(false);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] == null || !all[i].enabled || all[i] is ParticleSystemRenderer) continue;
+                if (all[i].bounds.min.y < minRealY) minRealY = all[i].bounds.min.y;
+                if (all[i].bounds.max.y > maxRealY) maxRealY = all[i].bounds.max.y;
+                encontroMalla = true;
+            }
+        }
+
+        if (encontroMalla)
         {
             float superficieAgua = 0.85f;
             GameObject objAgua = GameObject.FindGameObjectWithTag("Agua");
             if (objAgua != null) superficieAgua = objAgua.transform.position.y;
 
-            float hundimiento = superficieAgua - rend.bounds.min.y;
-            if (hundimiento > 0.04f && hundimiento < 2.0f)
+            // Medir la altura real del NavMesh bajo el monstruo (cálculo 100% idempotente, nunca acumula error)
+            float navMeshY = superficieAgua;
+            if (NavMesh.SamplePosition(new Vector3(transform.position.x, superficieAgua, transform.position.z), out NavMeshHit navHit, 3.0f, NavMesh.AllAreas))
             {
-                agente.baseOffset += hundimiento;
+                navMeshY = navHit.position.y;
             }
+
+            // Distancia constante desde el pivote del GameObject Monstruo hasta la base real de sus pies
+            float offsetPiesRespectoAlPivote = minRealY - transform.position.y;
+
+            // Apoyar la base 6 cm sumergida en la superficie del agua/suelo para compensar el rebote al caminar y que jamás levite
+            float yObjetivoPies = superficieAgua - 0.06f;
+            float baseOffsetExacto = yObjetivoPies - navMeshY - offsetPiesRespectoAlPivote;
+            agente.baseOffset = Mathf.Clamp(baseOffsetExacto, -1.5f, 1.8f);
+
+            float alturaCuerpo = Mathf.Clamp(maxRealY - minRealY, 0.35f, 3.5f);
+            alturaCaraMonstruo = Mathf.Clamp((minRealY + alturaCuerpo * 0.78f) - transform.position.y, 0.25f, 2.0f);
         }
     }
 
@@ -951,11 +1133,12 @@ public class MonsterAI : MonoBehaviour
 
     private void OnGUI()
     {
-        if (jugador == null) return;
+        // No dibujar overlays OnGUI tras Game Over (evita destellos durante el reinicio o regreso al menú principal)
+        if (jugador == null || juegoTerminado) return;
 
         // 1. Efecto de Viñeta Roja (cuando te persigue de cerca o cuando te atrapa)
         float alphaVineta = intensidadFlashRojo;
-        if (persiguiendo && !juegoTerminado)
+        if (persiguiendo)
         {
             float dist = Vector3.Distance(transform.position, jugador.position);
             float factorCercania = Mathf.Clamp01(1f - (dist / 8.0f));
@@ -979,50 +1162,6 @@ public class MonsterAI : MonoBehaviour
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), texFondoHUD);
             GUI.color = prev;
         }
-
-        // 2. Pantalla de Game Over de respaldo si no se usa la UI externa de MenuPausaJuegoController
-        // (El panel de vidas y el aviso de atrapado ahora los gestiona VidasHUDController con la estética del menú,
-        // y las advertencias de agua/búsqueda las gestiona WaterAlertHUDController)
-        if (juegoTerminado && !UsarGameOverExterno)
-        {
-            DibujarPantallaGameOver();
-        }
-    }
-
-    private void DibujarPantallaGameOver()
-    {
-        GUI.color = new Color(0.08f, 0.01f, 0.01f, 0.88f);
-        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), texFondoHUD);
-
-        float ancho = 540f;
-        float alto = 210f;
-        Rect caja = new Rect((Screen.width - ancho) * 0.5f, (Screen.height - alto) * 0.5f, ancho, alto);
-
-        GUI.color = new Color(0.9f, 0.15f, 0.15f, 0.95f);
-        GUI.DrawTexture(new Rect(caja.x - 3f, caja.y - 3f, caja.width + 6f, caja.height + 6f), texBordeHUD);
-        GUI.color = new Color(0.12f, 0.03f, 0.04f, 0.96f);
-        GUI.DrawTexture(caja, texFondoHUD);
-        GUI.color = Color.white;
-
-        GUIStyle estiloTitulo = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 34,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter,
-            richText = true
-        };
-
-        GUIStyle estiloTexto = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 17,
-            alignment = TextAnchor.MiddleCenter,
-            richText = true
-        };
-
-        GUI.Label(new Rect(caja.x, caja.y + 26f, caja.width, 48f), "<color=#FF3333>¡HAS SIDO DERROTADO!</color>", estiloTitulo);
-        GUI.Label(new Rect(caja.x, caja.y + 85f, caja.width, 36f), "El monstruo del agua agotó todas tus vidas.", estiloTexto);
-        GUI.Label(new Rect(caja.x, caja.y + 138f, caja.width, 40f),
-            "<color=#FFDD55><b>Presiona [R] o [ESPACIO] para Reiniciar la Partida</b></color>", estiloTexto);
     }
 
     private void CrearTexturasEfectos()
@@ -1030,10 +1169,6 @@ public class MonsterAI : MonoBehaviour
         texFondoHUD = new Texture2D(1, 1);
         texFondoHUD.SetPixel(0, 0, Color.white);
         texFondoHUD.Apply();
-
-        texBordeHUD = new Texture2D(1, 1);
-        texBordeHUD.SetPixel(0, 0, Color.white);
-        texBordeHUD.Apply();
 
         // Textura de viñeta roja (transparente al centro, intensa en los bordes)
         int res = 128;
@@ -1095,10 +1230,10 @@ public class MonsterAI : MonoBehaviour
         // 1. Luz 3D Dinámica que tiñe la niebla y el agua alrededor del monstruo
         GameObject objLuz = new GameObject("LuzAuraMonstruo");
         objLuz.transform.SetParent(contenedorAura.transform, false);
-        objLuz.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+        objLuz.transform.localPosition = new Vector3(0f, 1.15f, 0f);
         luzAura = objLuz.AddComponent<Light>();
         luzAura.type = LightType.Point;
-        luzAura.range = 6.0f;
+        luzAura.range = 7.5f;
         luzAura.intensity = intensidadLuzPatrulla;
         luzAura.color = colorAuraPatrulla;
         luzAura.shadows = LightShadows.None;
@@ -1136,7 +1271,7 @@ public class MonsterAI : MonoBehaviour
         var formaHumo = sistemaHumo.shape;
         formaHumo.enabled = true;
         formaHumo.shapeType = ParticleSystemShapeType.Sphere;
-        formaHumo.radius = 0.45f;
+        formaHumo.radius = 0.85f;
 
         var ruidoHumo = sistemaHumo.noise;
         ruidoHumo.enabled = true;
@@ -1203,7 +1338,7 @@ public class MonsterAI : MonoBehaviour
         var formaBrasas = sistemaBrasas.shape;
         formaBrasas.enabled = true;
         formaBrasas.shapeType = ParticleSystemShapeType.Sphere;
-        formaBrasas.radius = 0.55f;
+        formaBrasas.radius = 1.05f;
 
         var ruidoBrasas = sistemaBrasas.noise;
         ruidoBrasas.enabled = true;
@@ -1306,8 +1441,12 @@ public class MonsterAI : MonoBehaviour
     {
         bool modoFuria = persiguiendo || enSecuenciaAtrapar;
 
-        Color colorObjetivo = modoFuria
+        Color colorPersecucionActual = modoAgresivoActivo
             ? colorAuraPersecucion
+            : Color.Lerp(colorAuraInvestigando, colorAuraPersecucion, 0.35f);
+
+        Color colorObjetivo = modoFuria
+            ? colorPersecucionActual
             : (investigando ? colorAuraInvestigando : colorAuraPatrulla);
 
         // 1. Actualizar Luz 3D atmosférica (suave para no quemar ni ocultar el modelo 3D)
@@ -1399,7 +1538,7 @@ public class MonsterAI : MonoBehaviour
             ParticleSystem.EmitParams ep = new ParticleSystem.EmitParams
             {
                 position = new Vector3(transform.position.x, 0.875f, transform.position.z),
-                startSize = modoFuria ? 2.7f : (investigando ? 2.1f : 1.7f),
+                startSize = modoFuria ? 3.9f : (investigando ? 3.1f : 2.5f),
                 startLifetime = modoFuria ? 0.75f : 1.05f,
                 startColor = new Color(colorObjetivo.r, colorObjetivo.g, colorObjetivo.b, modoFuria ? 0.44f : 0.28f)
             };
