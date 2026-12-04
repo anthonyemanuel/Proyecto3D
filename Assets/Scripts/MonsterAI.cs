@@ -81,8 +81,6 @@ public class MonsterAI : MonoBehaviour
     public bool EstaPersiguiendo => persiguiendo;
     public bool EstaInvestigando => investigando;
     public bool EnSecuenciaAtrapar => enSecuenciaAtrapar;
-    public bool TieneInmunidad => Time.time < tiempoFinInmunidad;
-    public float TiempoRestanteCartelAtrapar => Mathf.Max(0f, tiempoCartelAtrapar - Time.time);
 
     // Texturas generadas para la interfaz y efectos de pantalla
     private Texture2D texVinetaRoja;
