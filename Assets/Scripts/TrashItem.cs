@@ -6,6 +6,10 @@ public class TrashItem : MonoBehaviour
     public enum TipoBasura { Papel, Plastico, Organico }
     public TipoBasura tipoResiduo;
 
+    [Header("Progresión por Fases")]
+    [Tooltip("Número de fase a la que pertenece este residuo (1, 2 o 3).")]
+    public int fasePerteneciente = 1;
+
     [Header("Aura Luminosa del Residuo")]
     public float intensidadLuzBase = 0.42f;
     public float rangoLuz = 2.0f;
