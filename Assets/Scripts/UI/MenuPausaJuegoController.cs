@@ -184,9 +184,10 @@ namespace SneakyRecycling.UI
                 return;
             }
 
-            // No abrir el menú de pausa mientras se reproduce el screamer o la transición de victoria
+            // No abrir el menú de pausa mientras se reproduce el screamer, la transición de victoria o se lee un pergamino
             if (monsterAI != null && monsterAI.EnSecuenciaAtrapar) return;
             if (GameManager.Instance != null && GameManager.Instance.NivelCompletado) return;
+            if (PergaminoInteractivo.HayPergaminoAbierto || PergaminoInteractivo.CerradoEnEsteFrame) return;
 
             if (UISettingsManager.WasEscapeOrPausePressed())
             {

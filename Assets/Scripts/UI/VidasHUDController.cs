@@ -32,6 +32,7 @@ namespace SneakyRecycling.UI
         private static readonly Color TextMutedColor = new Color(0.780f, 0.690f, 0.560f, 0.92f);
 
         private MonsterAI monsterAI;
+        private PlayerController playerController;
         private CanvasGroup vidasGroup;
         private RectTransform vidasPanelRect;
         private Image vidasBgImage;
@@ -88,6 +89,30 @@ namespace SneakyRecycling.UI
         private int recicladosPrevios = -1;
         private int fasePrevia = -1;
 
+        // Tarjeta compacta de resistencia/estamina debajo del objetivo (diseño oficial de César)
+        private CanvasGroup estaminaGroup;
+        private Image estaminaBgImage;
+        private Image estaminaOutlineImage;
+        private Image estaminaLeftBarImage;
+        private Image estaminaFillImage;
+        private RectTransform estaminaFillRect;
+        private TMP_Text estaminaPercentText;
+        private float estaminaVisual = 1f;
+        private float anchoBarraEstaminaMax = 216f;
+
+        // Prompt flotante "[ E ] Leer Pergamino" y Modal ilustrado de Pergamino Antiguo
+        private CanvasGroup promptPergaminoGroup;
+        private TMP_Text promptPergaminoText;
+        private CanvasGroup modalPergaminoGroup;
+        private RectTransform modalPergaminoCardRect;
+        private TMP_Text modalPergaminoCejaText;
+        private TMP_Text modalPergaminoTituloText;
+        private TMP_Text modalPergaminoMensajeText;
+        private TMP_Text modalPergaminoObjetivoText;
+        private bool modalPergaminoVisible = false;
+        private float tiempoAperturaPergamino = -10f;
+        private Sprite spritePergaminoPapel;
+
         // Ventana de victoria de respaldo si una escena no tuviera UI_MenuJuego
         private GameObject fallbackWinRoot;
         private TMP_Text fallbackWinStatsText;
@@ -138,8 +163,10 @@ namespace SneakyRecycling.UI
         private void Start()
         {
             if (monsterAI == null) monsterAI = FindFirstObjectByType<MonsterAI>();
+            if (playerController == null) playerController = FindFirstObjectByType<PlayerController>();
             ResolverEstiloDelMenu();
             ConstruirSpritesCorazones();
+            spritePergaminoPapel = CrearSpritePergaminoAntiguo();
             ConstruirInterfaz();
             SincronizarVidas(inmediato: true);
         }
@@ -150,6 +177,7 @@ namespace SneakyRecycling.UI
 
             DestruirSpritePropio(spriteCorazonLleno);
             DestruirSpritePropio(spriteCorazonVacio);
+            DestruirSpritePropio(spritePergaminoPapel);
             if (texturaTarjetaPropia) DestruirSpritePropio(spriteTarjeta);
             if (texturaBordePropia) DestruirSpritePropio(spriteBorde);
         }
@@ -184,14 +212,159 @@ namespace SneakyRecycling.UI
                 float objetivoAlpha = ocultarHUD ? 0f : 1f;
                 objetivoGroup.alpha = Mathf.MoveTowards(objetivoGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * 10f);
             }
+            if (estaminaGroup != null)
+            {
+                float objetivoAlpha = ocultarHUD ? 0f : 1f;
+                estaminaGroup.alpha = Mathf.MoveTowards(estaminaGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * 10f);
+            }
 
             SincronizarVidas(inmediato: false);
             ActualizarObjetivoReciclaje();
+            ActualizarBarraEstamina();
             ActualizarAnimacionesVidas();
             ActualizarAvisoAtrapar(ocultarHUD);
             ActualizarAvisoReciclaje(ocultarHUD);
             ActualizarBannerFase(ocultarHUD);
             ActualizarFlashAcido();
+            ActualizarInterfazPergamino(ocultarHUD);
+        }
+
+        private void ActualizarBarraEstamina()
+        {
+            if (estaminaFillRect == null) return;
+            if (playerController == null) playerController = FindFirstObjectByType<PlayerController>();
+            if (playerController == null) return;
+
+            float objetivo = playerController.EstaminaNormalizada;
+            bool agotado = playerController.EstaminaAgotada;
+            bool corriendo = playerController.EstaCorriendo;
+
+            estaminaVisual = Mathf.MoveTowards(estaminaVisual, objetivo, Time.unscaledDeltaTime * 5.5f);
+            estaminaFillRect.sizeDelta = new Vector2(anchoBarraEstaminaMax * estaminaVisual, estaminaFillRect.sizeDelta.y);
+
+            float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (agotado ? 7.5f : 3.2f));
+            Color barColor;
+            Color acentoColor;
+            Color bgObjetivo;
+
+            if (agotado)
+            {
+                barColor = Color.Lerp(DangerAccentColor, DangerBrightColor, wave * 0.75f);
+                acentoColor = barColor;
+                bgObjetivo = BgDangerColor;
+            }
+            else if (estaminaVisual < 0.30f)
+            {
+                barColor = Color.Lerp(DangerAccentColor, AccentGoldColor, estaminaVisual / 0.30f);
+                acentoColor = barColor;
+                bgObjetivo = BgNormalColor;
+            }
+            else
+            {
+                barColor = corriendo
+                    ? Color.Lerp(AccentGoldColor, AccentGoldBrightColor, 0.55f + wave * 0.35f)
+                    : AccentGoldColor;
+                acentoColor = AccentGoldColor;
+                bgObjetivo = BgNormalColor;
+            }
+
+            if (estaminaFillImage != null) estaminaFillImage.color = barColor;
+            if (estaminaLeftBarImage != null) estaminaLeftBarImage.color = Color.Lerp(estaminaLeftBarImage.color, acentoColor, Time.unscaledDeltaTime * 10f);
+            if (estaminaBgImage != null) estaminaBgImage.color = Color.Lerp(estaminaBgImage.color, bgObjetivo, Time.unscaledDeltaTime * 8f);
+            if (estaminaOutlineImage != null)
+            {
+                Color oc = agotado ? Color.Lerp(DangerAccentColor, DangerBrightColor, wave * 0.6f) : OutlineBronzeColor;
+                oc.a = agotado ? Mathf.Lerp(0.65f, 0.96f, wave) : 0.72f;
+                estaminaOutlineImage.color = Color.Lerp(estaminaOutlineImage.color, oc, Time.unscaledDeltaTime * 10f);
+            }
+
+            if (estaminaPercentText != null)
+            {
+                if (agotado)
+                {
+                    estaminaPercentText.text = "AGOTADO";
+                    estaminaPercentText.color = DangerBrightColor;
+                }
+                else
+                {
+                    int pct = Mathf.RoundToInt(objetivo * 100f);
+                    estaminaPercentText.text = pct + "%";
+                    estaminaPercentText.color = corriendo ? AccentGoldBrightColor : AccentGoldColor;
+                }
+            }
+        }
+
+        // ==================== API INTERFAZ DE PERGAMINOS ====================
+
+        public static void ActualizarPromptPergamino(bool visible, string etiqueta = "")
+        {
+            VidasHUDController ctrl = Instance;
+            if (ctrl == null) return;
+            ctrl.SetPromptPergamino(visible, etiqueta);
+        }
+
+        public static void AbrirModalPergamino(string ceja, string titulo, string mensaje, string objetivo)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl == null) return;
+            ctrl.MostrarPergamino(ceja, titulo, mensaje, objetivo);
+        }
+
+        public static void CerrarModalPergamino()
+        {
+            if (Instance != null) Instance.OcultarPergamino();
+        }
+
+        private bool promptPergaminoActivo = false;
+
+        private void SetPromptPergamino(bool visible, string etiqueta)
+        {
+            promptPergaminoActivo = visible && !modalPergaminoVisible;
+            if (promptPergaminoText != null && !string.IsNullOrEmpty(etiqueta))
+            {
+                promptPergaminoText.text = etiqueta;
+            }
+        }
+
+        private void MostrarPergamino(string ceja, string titulo, string mensaje, string objetivo)
+        {
+            modalPergaminoVisible = true;
+            promptPergaminoActivo = false;
+            tiempoAperturaPergamino = Time.unscaledTime;
+
+            if (modalPergaminoCejaText != null) modalPergaminoCejaText.text = ceja;
+            if (modalPergaminoTituloText != null) modalPergaminoTituloText.text = titulo;
+            if (modalPergaminoMensajeText != null) modalPergaminoMensajeText.text = mensaje;
+            if (modalPergaminoObjetivoText != null) modalPergaminoObjetivoText.text = objetivo;
+        }
+
+        private void OcultarPergamino()
+        {
+            modalPergaminoVisible = false;
+        }
+
+        private void ActualizarInterfazPergamino(bool ocultarHUD)
+        {
+            if (promptPergaminoGroup != null)
+            {
+                float target = (!ocultarHUD && promptPergaminoActivo && !modalPergaminoVisible) ? 1f : 0f;
+                promptPergaminoGroup.alpha = Mathf.MoveTowards(promptPergaminoGroup.alpha, target, Time.unscaledDeltaTime * 11f);
+            }
+
+            if (modalPergaminoGroup != null)
+            {
+                bool mostrar = modalPergaminoVisible && Time.timeScale > 0.01f;
+                float target = mostrar ? 1f : 0f;
+                modalPergaminoGroup.alpha = Mathf.MoveTowards(modalPergaminoGroup.alpha, target, Time.unscaledDeltaTime * (mostrar ? 9f : 11f));
+
+                if (modalPergaminoCardRect != null && modalPergaminoGroup.alpha > 0.005f)
+                {
+                    float dt = Mathf.Clamp01((Time.unscaledTime - tiempoAperturaPergamino) / 0.24f);
+                    float ease = 1f - Mathf.Pow(1f - dt, 3f);
+                    float sc = mostrar ? Mathf.Lerp(0.90f, 1.0f, ease) : 0.95f;
+                    modalPergaminoCardRect.localScale = new Vector3(sc, sc, 1f);
+                }
+            }
         }
 
         private void ActualizarObjetivoReciclaje()
@@ -1003,6 +1176,268 @@ namespace SneakyRecycling.UI
                 new Vector2(-16f, 0f), new Vector2(76f, 24f),
                 "0 / " + metaInicial, 15.0f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Right);
 
+            // --- 4A. TARJETA COMPACTA DE RESISTENCIA / ESTAMINA BAJO EL OBJETIVO (ESTILO CÉSAR) ---
+            GameObject estCard = new GameObject("HUD_Estamina");
+            estCard.transform.SetParent(parentCanvas, false);
+            RectTransform estRt = estCard.AddComponent<RectTransform>();
+            estRt.anchorMin = new Vector2(1f, 1f);
+            estRt.anchorMax = new Vector2(1f, 1f);
+            estRt.pivot = new Vector2(1f, 1f);
+            estRt.anchoredPosition = new Vector2(-28f, -146f);
+            estRt.sizeDelta = new Vector2(anchoObjetivo, 48f);
+
+            estaminaGroup = estCard.AddComponent<CanvasGroup>();
+            estaminaGroup.interactable = false;
+            estaminaGroup.blocksRaycasts = false;
+
+            estaminaBgImage = estCard.AddComponent<Image>();
+            estaminaBgImage.sprite = spriteTarjeta;
+            estaminaBgImage.type = Image.Type.Sliced;
+            estaminaBgImage.color = BgNormalColor;
+            estaminaBgImage.raycastTarget = false;
+
+            GameObject estOut = new GameObject("Outline");
+            estOut.transform.SetParent(estCard.transform, false);
+            RectTransform estOutRt = estOut.AddComponent<RectTransform>();
+            estOutRt.anchorMin = Vector2.zero;
+            estOutRt.anchorMax = Vector2.one;
+            estOutRt.offsetMin = Vector2.zero;
+            estOutRt.offsetMax = Vector2.zero;
+            estaminaOutlineImage = estOut.AddComponent<Image>();
+            estaminaOutlineImage.sprite = spriteBorde;
+            estaminaOutlineImage.type = Image.Type.Sliced;
+            estaminaOutlineImage.color = OutlineBronzeColor;
+            estaminaOutlineImage.raycastTarget = false;
+
+            GameObject estBar = new GameObject("LeftBar");
+            estBar.transform.SetParent(estCard.transform, false);
+            RectTransform estBarRt = estBar.AddComponent<RectTransform>();
+            estBarRt.anchorMin = new Vector2(0f, 0.5f);
+            estBarRt.anchorMax = new Vector2(0f, 0.5f);
+            estBarRt.pivot = new Vector2(0.5f, 0.5f);
+            estBarRt.anchoredPosition = new Vector2(14f, 0f);
+            estBarRt.sizeDelta = new Vector2(4.5f, 28f);
+            estaminaLeftBarImage = estBar.AddComponent<Image>();
+            estaminaLeftBarImage.color = AccentGoldColor;
+            estaminaLeftBarImage.raycastTarget = false;
+
+            TMP_Text estLbl = CrearTextoTMP("LabelEstamina", estCard.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(28f, -7f), new Vector2(145f, 18f),
+                "RESISTENCIA", 11.2f, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Left);
+            estLbl.characterSpacing = 2.4f;
+
+            estaminaPercentText = CrearTextoTMP("PctEstamina", estCard.transform,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-16f, -7f), new Vector2(88f, 18f),
+                "100%", 11.5f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Right);
+
+            anchoBarraEstaminaMax = anchoObjetivo - 44f;
+
+            // Carril oscuro tallado de la barra de estamina
+            GameObject trackObj = new GameObject("TrackEstamina");
+            trackObj.transform.SetParent(estCard.transform, false);
+            RectTransform trackRt = trackObj.AddComponent<RectTransform>();
+            trackRt.anchorMin = new Vector2(0f, 0f);
+            trackRt.anchorMax = new Vector2(0f, 0f);
+            trackRt.pivot = new Vector2(0f, 0f);
+            trackRt.anchoredPosition = new Vector2(28f, 10f);
+            trackRt.sizeDelta = new Vector2(anchoBarraEstaminaMax, 8.5f);
+            Image trackBg = trackObj.AddComponent<Image>();
+            trackBg.color = new Color(0.045f, 0.038f, 0.032f, 0.95f);
+            trackBg.raycastTarget = false;
+
+            // Contorno fino del carril
+            GameObject trackBorder = new GameObject("TrackBorder");
+            trackBorder.transform.SetParent(trackObj.transform, false);
+            RectTransform tbRt = trackBorder.AddComponent<RectTransform>();
+            tbRt.anchorMin = Vector2.zero;
+            tbRt.anchorMax = Vector2.one;
+            tbRt.offsetMin = new Vector2(-1f, -1f);
+            tbRt.offsetMax = new Vector2(1f, 1f);
+            Image tbImg = trackBorder.AddComponent<Image>();
+            tbImg.sprite = spriteBorde;
+            tbImg.type = Image.Type.Sliced;
+            tbImg.color = new Color(0.549f, 0.427f, 0.275f, 0.48f);
+            tbImg.raycastTarget = false;
+
+            // Relleno dorado de la barra de estamina
+            GameObject fillObj = new GameObject("FillEstamina");
+            fillObj.transform.SetParent(trackObj.transform, false);
+            estaminaFillRect = fillObj.AddComponent<RectTransform>();
+            estaminaFillRect.anchorMin = new Vector2(0f, 0f);
+            estaminaFillRect.anchorMax = new Vector2(0f, 1f);
+            estaminaFillRect.pivot = new Vector2(0f, 0.5f);
+            estaminaFillRect.anchoredPosition = Vector2.zero;
+            estaminaFillRect.sizeDelta = new Vector2(anchoBarraEstaminaMax, 0f);
+            estaminaFillImage = fillObj.AddComponent<Image>();
+            estaminaFillImage.color = AccentGoldColor;
+            estaminaFillImage.raycastTarget = false;
+
+            // --- 4C. PROMPT FLOTANTE DE INTERACCIÓN CON PERGAMINO ("[ E ] Leer Pergamino") ---
+            GameObject prObj = new GameObject("HUD_PromptPergamino");
+            prObj.transform.SetParent(parentCanvas, false);
+            RectTransform prRt = prObj.AddComponent<RectTransform>();
+            prRt.anchorMin = new Vector2(0.5f, 0f);
+            prRt.anchorMax = new Vector2(0.5f, 0f);
+            prRt.pivot = new Vector2(0.5f, 0f);
+            prRt.anchoredPosition = new Vector2(0f, 128f);
+            prRt.sizeDelta = new Vector2(330f, 46f);
+
+            promptPergaminoGroup = prObj.AddComponent<CanvasGroup>();
+            promptPergaminoGroup.alpha = 0f;
+            promptPergaminoGroup.interactable = false;
+            promptPergaminoGroup.blocksRaycasts = false;
+
+            Image prBg = prObj.AddComponent<Image>();
+            prBg.sprite = spriteTarjeta;
+            prBg.type = Image.Type.Sliced;
+            prBg.color = BgNormalColor;
+            prBg.raycastTarget = false;
+
+            GameObject prOut = new GameObject("Outline");
+            prOut.transform.SetParent(prObj.transform, false);
+            RectTransform prOutRt = prOut.AddComponent<RectTransform>();
+            prOutRt.anchorMin = Vector2.zero;
+            prOutRt.anchorMax = Vector2.one;
+            prOutRt.offsetMin = Vector2.zero;
+            prOutRt.offsetMax = Vector2.zero;
+            Image prOutImg = prOut.AddComponent<Image>();
+            prOutImg.sprite = spriteBorde;
+            prOutImg.type = Image.Type.Sliced;
+            prOutImg.color = new Color(AccentGoldColor.r, AccentGoldColor.g, AccentGoldColor.b, 0.85f);
+            prOutImg.raycastTarget = false;
+
+            GameObject prBar = new GameObject("LeftBar");
+            prBar.transform.SetParent(prObj.transform, false);
+            RectTransform prBarRt = prBar.AddComponent<RectTransform>();
+            prBarRt.anchorMin = new Vector2(0f, 0.5f);
+            prBarRt.anchorMax = new Vector2(0f, 0.5f);
+            prBarRt.pivot = new Vector2(0.5f, 0.5f);
+            prBarRt.anchoredPosition = new Vector2(13f, 0f);
+            prBarRt.sizeDelta = new Vector2(4.5f, 26f);
+            Image prBarImg = prBar.AddComponent<Image>();
+            prBarImg.color = AccentGoldBrightColor;
+            prBarImg.raycastTarget = false;
+
+            promptPergaminoText = CrearTextoTMP("LabelPrompt", prObj.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(8f, 0f), new Vector2(-36f, 0f),
+                "[ E ]  LEER PERGAMINO", 14.5f, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Center);
+            promptPergaminoText.characterSpacing = 1.6f;
+
+            // --- 4D. MODAL ILUSTRADO DE LECTURA DE PERGAMINO ANTIGUO ---
+            GameObject mpRoot = new GameObject("HUD_LectorPergamino");
+            mpRoot.transform.SetParent(parentCanvas, false);
+            RectTransform mpRt = mpRoot.AddComponent<RectTransform>();
+            mpRt.anchorMin = Vector2.zero;
+            mpRt.anchorMax = Vector2.one;
+            mpRt.offsetMin = Vector2.zero;
+            mpRt.offsetMax = Vector2.zero;
+
+            modalPergaminoGroup = mpRoot.AddComponent<CanvasGroup>();
+            modalPergaminoGroup.alpha = 0f;
+            modalPergaminoGroup.interactable = false;
+            modalPergaminoGroup.blocksRaycasts = false;
+
+            Image mpDim = mpRoot.AddComponent<Image>();
+            mpDim.color = new Color(0.03f, 0.024f, 0.018f, 0.72f);
+            mpDim.raycastTarget = false;
+
+            // Hoja del pergamino centrada con rodillos de madera superior e inferior
+            GameObject mpCard = new GameObject("HojaPergamino");
+            mpCard.transform.SetParent(mpRoot.transform, false);
+            modalPergaminoCardRect = mpCard.AddComponent<RectTransform>();
+            modalPergaminoCardRect.anchorMin = new Vector2(0.5f, 0.5f);
+            modalPergaminoCardRect.anchorMax = new Vector2(0.5f, 0.5f);
+            modalPergaminoCardRect.sizeDelta = new Vector2(640f, 520f);
+
+            Image mpPaper = mpCard.AddComponent<Image>();
+            mpPaper.sprite = spritePergaminoPapel;
+            mpPaper.color = Color.white;
+            mpPaper.raycastTarget = false;
+
+            // Rodillo superior de madera oscura + remates de bronce
+            CrearRodilloPergaminoUI("RodilloSuperior", mpCard.transform, new Vector2(0f, 260f), 684f, 26f);
+            CrearRodilloPergaminoUI("RodilloInferior", mpCard.transform, new Vector2(0f, -260f), 684f, 26f);
+
+            Color tintaOscura = new Color(0.18f, 0.11f, 0.06f, 1f);
+            Color tintaCarmesi = new Color(0.56f, 0.16f, 0.11f, 1f);
+            Color tintaMedia = new Color(0.28f, 0.19f, 0.11f, 0.96f);
+
+            modalPergaminoCejaText = CrearTextoTMP("CejaPergamino", mpCard.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -46f), new Vector2(520f, 24f),
+                "REGISTRO DEL MUSEO  ·  FASE 01", 13.5f, FontStyles.Bold, tintaCarmesi, TextAlignmentOptions.Center);
+            modalPergaminoCejaText.characterSpacing = 3.2f;
+
+            modalPergaminoTituloText = CrearTextoTMP("TituloPergamino", mpCard.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -78f), new Vector2(540f, 44f),
+                "EL CORREDOR DEL ÁCIDO", 28f, FontStyles.Bold, tintaOscura, TextAlignmentOptions.Center);
+            modalPergaminoTituloText.characterSpacing = 1.6f;
+
+            // Línea divisoria ornamental tinta/bronce
+            GameObject mpDiv = new GameObject("DivisorTinta");
+            mpDiv.transform.SetParent(mpCard.transform, false);
+            RectTransform mpDivRt = mpDiv.AddComponent<RectTransform>();
+            mpDivRt.anchorMin = new Vector2(0.5f, 1f);
+            mpDivRt.anchorMax = new Vector2(0.5f, 1f);
+            mpDivRt.pivot = new Vector2(0.5f, 0.5f);
+            mpDivRt.anchoredPosition = new Vector2(0f, -132f);
+            mpDivRt.sizeDelta = new Vector2(400f, 2f);
+            Image mpDivImg = mpDiv.AddComponent<Image>();
+            mpDivImg.color = new Color(0.45f, 0.30f, 0.16f, 0.65f);
+            mpDivImg.raycastTarget = false;
+
+            modalPergaminoMensajeText = CrearTextoTMP("MensajePergamino", mpCard.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -152f), new Vector2(520f, 136f),
+                "", 16.5f, FontStyles.Italic, tintaMedia, TextAlignmentOptions.Top);
+            modalPergaminoMensajeText.textWrappingMode = TextWrappingModes.Normal;
+
+            // Caja interior sutil de misión / instrucciones claras
+            GameObject mpObjBox = new GameObject("CajaObjetivo");
+            mpObjBox.transform.SetParent(mpCard.transform, false);
+            RectTransform mpObjBoxRt = mpObjBox.AddComponent<RectTransform>();
+            mpObjBoxRt.anchorMin = new Vector2(0.5f, 0f);
+            mpObjBoxRt.anchorMax = new Vector2(0.5f, 0f);
+            mpObjBoxRt.pivot = new Vector2(0.5f, 0f);
+            mpObjBoxRt.anchoredPosition = new Vector2(0f, 94f);
+            mpObjBoxRt.sizeDelta = new Vector2(526f, 126f);
+            Image mpObjBoxBg = mpObjBox.AddComponent<Image>();
+            mpObjBoxBg.sprite = spriteTarjeta;
+            mpObjBoxBg.type = Image.Type.Sliced;
+            mpObjBoxBg.color = new Color(0.32f, 0.22f, 0.12f, 0.16f);
+            mpObjBoxBg.raycastTarget = false;
+
+            modalPergaminoObjetivoText = CrearTextoTMP("ObjetivoPergamino", mpObjBox.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 0f), new Vector2(-34f, -18f),
+                "", 15.5f, FontStyles.Bold, tintaOscura, TextAlignmentOptions.Left);
+            modalPergaminoObjetivoText.textWrappingMode = TextWrappingModes.Normal;
+
+            // Píldora inferior de cierre con el estilo obsidiana-bronce de César
+            GameObject mpFoot = new GameObject("PieCerrarPergamino");
+            mpFoot.transform.SetParent(mpCard.transform, false);
+            RectTransform mpFootRt = mpFoot.AddComponent<RectTransform>();
+            mpFootRt.anchorMin = new Vector2(0.5f, 0f);
+            mpFootRt.anchorMax = new Vector2(0.5f, 0f);
+            mpFootRt.pivot = new Vector2(0.5f, 0f);
+            mpFootRt.anchoredPosition = new Vector2(0f, 32f);
+            mpFootRt.sizeDelta = new Vector2(390f, 38f);
+            Image mpFootBg = mpFoot.AddComponent<Image>();
+            mpFootBg.sprite = spriteTarjeta;
+            mpFootBg.type = Image.Type.Sliced;
+            mpFootBg.color = BgNormalColor;
+            mpFootBg.raycastTarget = false;
+
+            TMP_Text mpFootTxt = CrearTextoTMP("TxtCerrar", mpFoot.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(-24f, 0f),
+                "Pulsa  <color=#F2CE84><b>[ E ]</b></color>  o  <color=#F2CE84><b>[ ESC ]</b></color>  para cerrar",
+                14f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Center);
+
             // --- 4B. BANNER CINEMATOGRÁFICO DE FASE HABILITADA (ESTILO OFICIAL DE CÉSAR) ---
             GameObject fbObj = new GameObject("HUD_FaseDesbloqueada");
             fbObj.transform.SetParent(parentCanvas, false);
@@ -1343,6 +1778,120 @@ namespace SneakyRecycling.UI
             float d2 = d2x * d2x + d2y * d2y;
 
             return Mathf.Sqrt(Mathf.Min(d1, d2)) * Mathf.Sign(x - y);
+        }
+
+        private void CrearRodilloPergaminoUI(string nombre, Transform padre, Vector2 pos, float ancho, float alto)
+        {
+            GameObject rod = new GameObject(nombre);
+            rod.transform.SetParent(padre, false);
+            RectTransform rt = rod.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(ancho, alto);
+            Image img = rod.AddComponent<Image>();
+            img.sprite = spriteTarjeta;
+            img.type = Image.Type.Sliced;
+            img.color = new Color(0.24f, 0.14f, 0.08f, 1f);
+            img.raycastTarget = false;
+
+            // Remates dorados de bronce en ambos extremos del rodillo
+            for (int lado = -1; lado <= 1; lado += 2)
+            {
+                GameObject cap = new GameObject("Remate_" + lado);
+                cap.transform.SetParent(rod.transform, false);
+                RectTransform crt = cap.AddComponent<RectTransform>();
+                crt.anchorMin = new Vector2(lado < 0 ? 0f : 1f, 0.5f);
+                crt.anchorMax = new Vector2(lado < 0 ? 0f : 1f, 0.5f);
+                crt.anchoredPosition = new Vector2(lado * 6f, 0f);
+                crt.sizeDelta = new Vector2(22f, alto + 8f);
+                Image cimg = cap.AddComponent<Image>();
+                cimg.sprite = spriteTarjeta;
+                cimg.type = Image.Type.Sliced;
+                cimg.color = AccentGoldColor;
+                cimg.raycastTarget = false;
+            }
+        }
+
+        /// <summary>
+        /// Genera una textura de pergamino envejecido (256x256) con grano de papel antiguo,
+        /// bordes tostados, doble marco ornamental de tinta y sello de lacre carmesí con emblema dorado.
+        /// </summary>
+        private static Sprite CrearSpritePergaminoAntiguo()
+        {
+            const int w = 256;
+            const int h = 256;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color cCentro = new Color(0.94f, 0.88f, 0.72f, 1f);
+            Color cBorde = new Color(0.75f, 0.61f, 0.39f, 1f);
+            Color cQuemado = new Color(0.42f, 0.28f, 0.14f, 1f);
+            Color cMarco = new Color(0.45f, 0.29f, 0.14f, 0.78f);
+            Color cLacre = new Color(0.66f, 0.13f, 0.12f, 1f);
+            Color cLacreBrillo = new Color(0.86f, 0.28f, 0.22f, 1f);
+            Color cOro = new Color(0.92f, 0.75f, 0.36f, 1f);
+
+            for (int py = 0; py < h; py++)
+            {
+                float v = (py + 0.5f) / h;
+                for (int px = 0; px < w; px++)
+                {
+                    float u = (px + 0.5f) / w;
+
+                    // Ruido orgánico multicapa de fibra de pergamino
+                    float n1 = Mathf.PerlinNoise(u * 6.5f + 2.1f, v * 6.5f + 4.3f);
+                    float n2 = Mathf.PerlinNoise(u * 22.0f + 9.7f, v * 22.0f + 1.5f);
+                    float dx = (u - 0.5f) * 2f;
+                    float dy = (v - 0.5f) * 2f;
+                    float edge = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy));
+                    float rad = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy) * 0.78f);
+
+                    Color col = Color.Lerp(cCentro, cBorde, Mathf.Clamp01(rad * 0.82f + (n1 - 0.5f) * 0.28f));
+                    col *= (0.94f + n2 * 0.10f);
+
+                    // Oscurecimiento suave en los bordes quemados del pergamino
+                    float quemado = Mathf.SmoothStep(0.88f, 1.0f, edge);
+                    col = Color.Lerp(col, cQuemado, quemado * 0.68f);
+
+                    // Doble marco ornamental de tinta fina
+                    bool marcoExt = (Mathf.Abs(Mathf.Abs(dx) - 0.89f) < 0.009f && Mathf.Abs(dy) <= 0.895f)
+                                 || (Mathf.Abs(Mathf.Abs(dy) - 0.89f) < 0.009f && Mathf.Abs(dx) <= 0.895f);
+                    bool marcoInt = (Mathf.Abs(Mathf.Abs(dx) - 0.855f) < 0.005f && Mathf.Abs(dy) <= 0.86f)
+                                 || (Mathf.Abs(Mathf.Abs(dy) - 0.855f) < 0.005f && Mathf.Abs(dx) <= 0.86f);
+                    if (marcoExt || marcoInt)
+                    {
+                        col = Color.Lerp(col, cMarco, 0.75f);
+                    }
+
+                    // Florituras cuadradas doradas en las 4 esquinas del marco
+                    if (Mathf.Abs(Mathf.Abs(dx) - 0.872f) < 0.022f && Mathf.Abs(Mathf.Abs(dy) - 0.872f) < 0.022f)
+                    {
+                        col = Color.Lerp(col, cOro, 0.70f);
+                    }
+
+                    // Sello de lacre rojo carmesí estampado en la esquina inferior derecha
+                    float sx = (u - 0.84f) * 10.5f;
+                    float sy = (v - 0.13f) * 10.5f;
+                    float sr = Mathf.Sqrt(sx * sx + sy * sy);
+                    float ondaLacre = 0.88f + 0.08f * Mathf.Sin(Mathf.Atan2(sy, sx) * 7f);
+                    if (sr < ondaLacre)
+                    {
+                        float aa = Mathf.Clamp01((ondaLacre - sr) / 0.10f);
+                        Color cl = sr < 0.56f ? cLacreBrillo : cLacre;
+                        if (Mathf.Abs(sr - 0.56f) < 0.08f) cl = Color.Lerp(cl, cOro, 0.75f);
+                        if (sr < 0.24f) cl = Color.Lerp(cl, cOro, 0.65f);
+                        col = Color.Lerp(col, cl, aa);
+                    }
+
+                    col.a = 1f;
+                    tex.SetPixel(px, py, col);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
         }
 
         private static Sprite CrearSpriteRectRedondeado(bool soloBorde)

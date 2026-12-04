@@ -13,6 +13,18 @@ public class PlayerController : MonoBehaviour
     public Transform camaraTransform;
     public float sensibilidadMouse = 180.0f;
 
+    [Header("Sistema de Resistencia (Estamina al Correr)")]
+    [Tooltip("Estamina máxima del jugador para limitar correr infinitamente.")]
+    public float estaminaMaxima = 100f;
+    [Tooltip("Consumo de estamina por segundo al correr con Shift.")]
+    public float consumoEstaminaPorSegundo = 28f;
+    [Tooltip("Recuperación de estamina por segundo al caminar o descansar.")]
+    public float regeneracionEstaminaPorSegundo = 22f;
+    [Tooltip("Pausa breve tras dejar de correr antes de comenzar a recargar.")]
+    public float retrasoRegeneracion = 0.70f;
+    [Tooltip("Porcentaje mínimo (0-100) requerido tras agotarse por completo antes de volver a correr.")]
+    public float umbralRecuperacionAgotado = 24f;
+
     [Header("Asistencia de Plataformas (Anti-Traspaso)")]
     [Tooltip("Margen breve para saltar justo al dejar el borde de una plataforma.")]
     public float tiempoCoyote = 0.13f;
@@ -26,6 +38,17 @@ public class PlayerController : MonoBehaviour
     private float tiempoUltimoSuelo = -10f;
     private float tiempoUltimoInputSalto = -10f;
 
+    // Estado de resistencia / estamina
+    private float estaminaActual = 100f;
+    private float tiempoUltimoSprint = -10f;
+    private bool estaCorriendo = false;
+    private bool estaminaAgotada = false;
+
+    public float EstaminaActual => estaminaActual;
+    public float EstaminaNormalizada => estaminaMaxima > 0.01f ? Mathf.Clamp01(estaminaActual / estaminaMaxima) : 1f;
+    public bool EstaCorriendo => estaCorriendo;
+    public bool EstaminaAgotada => estaminaAgotada;
+
     // Seguimiento estable de plataforma móvil
     private Transform plataformaActual;
     private PlataformaMovil scriptPlataformaActual;
@@ -34,6 +57,8 @@ public class PlayerController : MonoBehaviour
     void Start()
     {
         controller = GetComponent<CharacterController>();
+        estaminaActual = estaminaMaxima;
+        estaminaAgotada = false;
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
@@ -41,12 +66,17 @@ public class PlayerController : MonoBehaviour
 
     void Update()
     {
+        if (PergaminoInteractivo.HayPergaminoAbierto)
+        {
+            estaCorriendo = false;
+            return;
+        }
         ManejarRotacionCamara();
         ManejarMovimiento();
     }
 
     /// <summary>
-    /// Restaura la inclinación vertical/lateral de la cámara y detiene caídas al reaparecer.
+    /// Restaura la inclinación vertical/lateral de la cámara, detiene caídas y recarga la resistencia al reaparecer.
     /// </summary>
     public void ResetearRotacionCamara()
     {
@@ -56,6 +86,9 @@ public class PlayerController : MonoBehaviour
         scriptPlataformaActual = null;
         tiempoUltimoSuelo = -10f;
         tiempoUltimoInputSalto = -10f;
+        estaminaActual = estaminaMaxima;
+        estaminaAgotada = false;
+        estaCorriendo = false;
         if (camaraTransform != null)
         {
             camaraTransform.localRotation = Quaternion.identity;
@@ -154,13 +187,42 @@ public class PlayerController : MonoBehaviour
             saltoEjecutado = true;
         }
 
-        // 4. Desplazamiento horizontal + vertical con barrido anti-traspaso de plataformas delgadas
+        // 4. Desplazamiento horizontal + vertical con estamina limitada y barrido anti-traspaso
         float x = Input.GetAxis("Horizontal");
         float z = Input.GetAxis("Vertical");
         Vector3 inputDir = new Vector3(x, 0f, z);
         if (inputDir.sqrMagnitude > 1f) inputDir.Normalize();
 
-        float velocidadActual = Input.GetKey(KeyCode.LeftShift) ? velocidadCorrer : velocidadCaminar;
+        bool intentandoCorrer = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+            && inputDir.sqrMagnitude > 0.01f;
+
+        if (intentandoCorrer && !estaminaAgotada && estaminaActual > 0.5f)
+        {
+            estaCorriendo = true;
+            estaminaActual = Mathf.Max(0f, estaminaActual - consumoEstaminaPorSegundo * dt);
+            tiempoUltimoSprint = Time.time;
+
+            if (estaminaActual <= 0.01f)
+            {
+                estaminaActual = 0f;
+                estaminaAgotada = true;
+                estaCorriendo = false;
+            }
+        }
+        else
+        {
+            estaCorriendo = false;
+            if (Time.time - tiempoUltimoSprint >= retrasoRegeneracion && estaminaActual < estaminaMaxima)
+            {
+                estaminaActual = Mathf.Min(estaminaMaxima, estaminaActual + regeneracionEstaminaPorSegundo * dt);
+                if (estaminaAgotada && estaminaActual >= umbralRecuperacionAgotado)
+                {
+                    estaminaAgotada = false;
+                }
+            }
+        }
+
+        float velocidadActual = estaCorriendo ? velocidadCorrer : velocidadCaminar;
         Vector3 desplazamientoHorizontal = (transform.right * inputDir.x + transform.forward * inputDir.z) * (velocidadActual * dt);
 
         velocidadVertical.y += gravedad * dt;
