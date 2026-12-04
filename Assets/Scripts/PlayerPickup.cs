@@ -17,6 +17,14 @@ public class PlayerPickup : MonoBehaviour
 
     void Update()
     {
+        // Si el jugador está leyendo o a punto de interactuar con un pergamino, ceder la tecla E al pergamino
+        if (PergaminoInteractivo.HayPergaminoAbierto
+            || PergaminoInteractivo.CerradoEnEsteFrame
+            || PergaminoInteractivo.JugadorCercaDePergamino)
+        {
+            return;
+        }
+
         if (Input.GetKeyDown(KeyCode.E))
         {
             if (basuraEnMano == null)

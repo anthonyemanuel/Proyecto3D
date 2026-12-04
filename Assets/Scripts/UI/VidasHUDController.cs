@@ -25,10 +25,14 @@ namespace SneakyRecycling.UI
         private static readonly Color SuccessBgColor = new Color(0.055f, 0.102f, 0.076f, 0.93f);
         private static readonly Color SuccessAccentColor = new Color(0.243f, 0.788f, 0.486f, 1.0f);
         private static readonly Color SuccessBrightColor = new Color(0.451f, 0.945f, 0.659f, 1.0f);
+        private static readonly Color WarnBgColor = new Color(0.102f, 0.078f, 0.051f, 0.93f);
+        private static readonly Color PhaseBgColor = new Color(0.066f, 0.086f, 0.074f, 0.95f);
+        private static readonly Color PhaseFinalBgColor = new Color(0.102f, 0.082f, 0.048f, 0.96f);
         private static readonly Color TextPrimaryColor = new Color(0.937f, 0.902f, 0.835f, 1.0f);
         private static readonly Color TextMutedColor = new Color(0.780f, 0.690f, 0.560f, 0.92f);
 
         private MonsterAI monsterAI;
+        private PlayerController playerController;
         private CanvasGroup vidasGroup;
         private RectTransform vidasPanelRect;
         private Image vidasBgImage;
@@ -40,10 +44,14 @@ namespace SneakyRecycling.UI
         private RectTransform[] heartRects;
         private Vector2 vidasBasePos;
 
-        // Aviso breve y cohesivo únicamente cuando el monstruo atrapa al jugador
+        // Aviso breve y cohesivo únicamente cuando el monstruo atrapa al jugador o al caer al ácido
         private CanvasGroup atrapadoGroup;
         private Image atrapadoOutlineImage;
         private TMP_Text atrapadoSubText;
+
+        // Flash tóxico verde breve en pantalla cuando el jugador cae al agua ácida de Fase 1
+        private Image acidFlashImage;
+        private float intensidadFlashAcido = 0f;
 
         // Tarjeta cohesiva inferior al depositar basura en un tacho (reemplaza el antiguo OnGUI de BinController)
         private CanvasGroup reciclajeGroup;
@@ -55,14 +63,55 @@ namespace SneakyRecycling.UI
         private TMP_Text reciclajeSubText;
         private float tiempoFinReciclaje = -10f;
         private float tiempoInicioReciclaje = -10f;
-        private bool reciclajeUltimoCorrecto = true;
+        private int reciclajeModoColor = 1; // 1 = éxito verde, 0 = error rojo, 2 = barrera sellada ámbar-bronce
 
-        // Tarjeta compacta de objetivo del nivel (RESIDUOS: 0 / 2) debajo del HUD de vidas
+        // Banner cinematográfico superior con el diseño de César al habilitar una nueva fase
+        private CanvasGroup faseBannerGroup;
+        private RectTransform faseBannerRect;
+        private Image faseBannerBgImage;
+        private Image faseBannerOutlineImage;
+        private Image faseBannerLeftBarImage;
+        private Image faseBannerRightBarImage;
+        private Image faseBannerPulseDot;
+        private TMP_Text faseBannerEyebrowText;
+        private TMP_Text faseBannerTitleText;
+        private TMP_Text faseBannerSubText;
+        private float tiempoInicioFaseBanner = -10f;
+        private float tiempoFinFaseBanner = -10f;
+        private bool faseBannerEsFinal = false;
+
+        // Tarjeta compacta de objetivo de la fase actual debajo del HUD de vidas
         private CanvasGroup objetivoGroup;
         private Image objetivoOutlineImage;
         private Image objetivoLeftBarImage;
+        private TMP_Text objetivoLabelText;
         private TMP_Text objetivoCountText;
         private int recicladosPrevios = -1;
+        private int fasePrevia = -1;
+
+        // Tarjeta compacta de resistencia/estamina debajo del objetivo (diseño oficial de César)
+        private CanvasGroup estaminaGroup;
+        private Image estaminaBgImage;
+        private Image estaminaOutlineImage;
+        private Image estaminaLeftBarImage;
+        private Image estaminaFillImage;
+        private RectTransform estaminaFillRect;
+        private TMP_Text estaminaPercentText;
+        private float estaminaVisual = 1f;
+        private float anchoBarraEstaminaMax = 216f;
+
+        // Prompt flotante "[ E ] Leer Pergamino" y Modal ilustrado de Pergamino Antiguo
+        private CanvasGroup promptPergaminoGroup;
+        private TMP_Text promptPergaminoText;
+        private CanvasGroup modalPergaminoGroup;
+        private RectTransform modalPergaminoCardRect;
+        private TMP_Text modalPergaminoCejaText;
+        private TMP_Text modalPergaminoTituloText;
+        private TMP_Text modalPergaminoMensajeText;
+        private TMP_Text modalPergaminoObjetivoText;
+        private bool modalPergaminoVisible = false;
+        private float tiempoAperturaPergamino = -10f;
+        private Sprite spritePergaminoPapel;
 
         // Ventana de victoria de respaldo si una escena no tuviera UI_MenuJuego
         private GameObject fallbackWinRoot;
@@ -114,8 +163,10 @@ namespace SneakyRecycling.UI
         private void Start()
         {
             if (monsterAI == null) monsterAI = FindFirstObjectByType<MonsterAI>();
+            if (playerController == null) playerController = FindFirstObjectByType<PlayerController>();
             ResolverEstiloDelMenu();
             ConstruirSpritesCorazones();
+            spritePergaminoPapel = CrearSpritePergaminoAntiguo();
             ConstruirInterfaz();
             SincronizarVidas(inmediato: true);
         }
@@ -126,6 +177,7 @@ namespace SneakyRecycling.UI
 
             DestruirSpritePropio(spriteCorazonLleno);
             DestruirSpritePropio(spriteCorazonVacio);
+            DestruirSpritePropio(spritePergaminoPapel);
             if (texturaTarjetaPropia) DestruirSpritePropio(spriteTarjeta);
             if (texturaBordePropia) DestruirSpritePropio(spriteBorde);
         }
@@ -160,12 +212,159 @@ namespace SneakyRecycling.UI
                 float objetivoAlpha = ocultarHUD ? 0f : 1f;
                 objetivoGroup.alpha = Mathf.MoveTowards(objetivoGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * 10f);
             }
+            if (estaminaGroup != null)
+            {
+                float objetivoAlpha = ocultarHUD ? 0f : 1f;
+                estaminaGroup.alpha = Mathf.MoveTowards(estaminaGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * 10f);
+            }
 
             SincronizarVidas(inmediato: false);
             ActualizarObjetivoReciclaje();
+            ActualizarBarraEstamina();
             ActualizarAnimacionesVidas();
             ActualizarAvisoAtrapar(ocultarHUD);
             ActualizarAvisoReciclaje(ocultarHUD);
+            ActualizarBannerFase(ocultarHUD);
+            ActualizarFlashAcido();
+            ActualizarInterfazPergamino(ocultarHUD);
+        }
+
+        private void ActualizarBarraEstamina()
+        {
+            if (estaminaFillRect == null) return;
+            if (playerController == null) playerController = FindFirstObjectByType<PlayerController>();
+            if (playerController == null) return;
+
+            float objetivo = playerController.EstaminaNormalizada;
+            bool agotado = playerController.EstaminaAgotada;
+            bool corriendo = playerController.EstaCorriendo;
+
+            estaminaVisual = Mathf.MoveTowards(estaminaVisual, objetivo, Time.unscaledDeltaTime * 5.5f);
+            estaminaFillRect.sizeDelta = new Vector2(anchoBarraEstaminaMax * estaminaVisual, estaminaFillRect.sizeDelta.y);
+
+            float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (agotado ? 7.5f : 3.2f));
+            Color barColor;
+            Color acentoColor;
+            Color bgObjetivo;
+
+            if (agotado)
+            {
+                barColor = Color.Lerp(DangerAccentColor, DangerBrightColor, wave * 0.75f);
+                acentoColor = barColor;
+                bgObjetivo = BgDangerColor;
+            }
+            else if (estaminaVisual < 0.30f)
+            {
+                barColor = Color.Lerp(DangerAccentColor, AccentGoldColor, estaminaVisual / 0.30f);
+                acentoColor = barColor;
+                bgObjetivo = BgNormalColor;
+            }
+            else
+            {
+                barColor = corriendo
+                    ? Color.Lerp(AccentGoldColor, AccentGoldBrightColor, 0.55f + wave * 0.35f)
+                    : AccentGoldColor;
+                acentoColor = AccentGoldColor;
+                bgObjetivo = BgNormalColor;
+            }
+
+            if (estaminaFillImage != null) estaminaFillImage.color = barColor;
+            if (estaminaLeftBarImage != null) estaminaLeftBarImage.color = Color.Lerp(estaminaLeftBarImage.color, acentoColor, Time.unscaledDeltaTime * 10f);
+            if (estaminaBgImage != null) estaminaBgImage.color = Color.Lerp(estaminaBgImage.color, bgObjetivo, Time.unscaledDeltaTime * 8f);
+            if (estaminaOutlineImage != null)
+            {
+                Color oc = agotado ? Color.Lerp(DangerAccentColor, DangerBrightColor, wave * 0.6f) : OutlineBronzeColor;
+                oc.a = agotado ? Mathf.Lerp(0.65f, 0.96f, wave) : 0.72f;
+                estaminaOutlineImage.color = Color.Lerp(estaminaOutlineImage.color, oc, Time.unscaledDeltaTime * 10f);
+            }
+
+            if (estaminaPercentText != null)
+            {
+                if (agotado)
+                {
+                    estaminaPercentText.text = "AGOTADO";
+                    estaminaPercentText.color = DangerBrightColor;
+                }
+                else
+                {
+                    int pct = Mathf.RoundToInt(objetivo * 100f);
+                    estaminaPercentText.text = pct + "%";
+                    estaminaPercentText.color = corriendo ? AccentGoldBrightColor : AccentGoldColor;
+                }
+            }
+        }
+
+        // ==================== API INTERFAZ DE PERGAMINOS ====================
+
+        public static void ActualizarPromptPergamino(bool visible, string etiqueta = "")
+        {
+            VidasHUDController ctrl = Instance;
+            if (ctrl == null) return;
+            ctrl.SetPromptPergamino(visible, etiqueta);
+        }
+
+        public static void AbrirModalPergamino(string ceja, string titulo, string mensaje, string objetivo)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl == null) return;
+            ctrl.MostrarPergamino(ceja, titulo, mensaje, objetivo);
+        }
+
+        public static void CerrarModalPergamino()
+        {
+            if (Instance != null) Instance.OcultarPergamino();
+        }
+
+        private bool promptPergaminoActivo = false;
+
+        private void SetPromptPergamino(bool visible, string etiqueta)
+        {
+            promptPergaminoActivo = visible && !modalPergaminoVisible;
+            if (promptPergaminoText != null && !string.IsNullOrEmpty(etiqueta))
+            {
+                promptPergaminoText.text = etiqueta;
+            }
+        }
+
+        private void MostrarPergamino(string ceja, string titulo, string mensaje, string objetivo)
+        {
+            modalPergaminoVisible = true;
+            promptPergaminoActivo = false;
+            tiempoAperturaPergamino = Time.unscaledTime;
+
+            if (modalPergaminoCejaText != null) modalPergaminoCejaText.text = ceja;
+            if (modalPergaminoTituloText != null) modalPergaminoTituloText.text = titulo;
+            if (modalPergaminoMensajeText != null) modalPergaminoMensajeText.text = mensaje;
+            if (modalPergaminoObjetivoText != null) modalPergaminoObjetivoText.text = objetivo;
+        }
+
+        private void OcultarPergamino()
+        {
+            modalPergaminoVisible = false;
+        }
+
+        private void ActualizarInterfazPergamino(bool ocultarHUD)
+        {
+            if (promptPergaminoGroup != null)
+            {
+                float target = (!ocultarHUD && promptPergaminoActivo && !modalPergaminoVisible) ? 1f : 0f;
+                promptPergaminoGroup.alpha = Mathf.MoveTowards(promptPergaminoGroup.alpha, target, Time.unscaledDeltaTime * 11f);
+            }
+
+            if (modalPergaminoGroup != null)
+            {
+                bool mostrar = modalPergaminoVisible && Time.timeScale > 0.01f;
+                float target = mostrar ? 1f : 0f;
+                modalPergaminoGroup.alpha = Mathf.MoveTowards(modalPergaminoGroup.alpha, target, Time.unscaledDeltaTime * (mostrar ? 9f : 11f));
+
+                if (modalPergaminoCardRect != null && modalPergaminoGroup.alpha > 0.005f)
+                {
+                    float dt = Mathf.Clamp01((Time.unscaledTime - tiempoAperturaPergamino) / 0.24f);
+                    float ease = 1f - Mathf.Pow(1f - dt, 3f);
+                    float sc = mostrar ? Mathf.Lerp(0.90f, 1.0f, ease) : 0.95f;
+                    modalPergaminoCardRect.localScale = new Vector3(sc, sc, 1f);
+                }
+            }
         }
 
         private void ActualizarObjetivoReciclaje()
@@ -173,12 +372,33 @@ namespace SneakyRecycling.UI
             if (objetivoCountText == null) return;
 
             GameManager gm = GameManager.Instance;
-            int reciclados = gm != null ? gm.BasurasRecicladas : 0;
-            int meta = gm != null ? gm.BasurasMetaNivel : 2;
-            if (reciclados == recicladosPrevios) return;
-            recicladosPrevios = reciclados;
+            bool usaFases = gm != null && gm.UsarProgresionFases;
+            int faseAct = usaFases ? gm.FaseActual : 1;
+            int reciclados = usaFases ? gm.BasurasRecicladasFase : (gm != null ? gm.BasurasRecicladas : 0);
+            int meta = usaFases ? gm.BasurasMetaFase : (gm != null ? gm.BasurasMetaNivel : 2);
+            bool enFinal = usaFases && gm.EnFaseFinal;
 
-            bool cumplido = reciclados >= meta;
+            if (reciclados == recicladosPrevios && faseAct == fasePrevia) return;
+            recicladosPrevios = reciclados;
+            fasePrevia = faseAct;
+
+            if (enFinal)
+            {
+                if (objetivoLabelText != null) objetivoLabelText.text = "FASE FINAL · 4° NIVEL";
+                objetivoCountText.text = "PORTAL";
+                objetivoCountText.color = SuccessBrightColor;
+                if (objetivoLeftBarImage != null) objetivoLeftBarImage.color = SuccessAccentColor;
+                if (objetivoOutlineImage != null)
+                    objetivoOutlineImage.color = new Color(SuccessAccentColor.r, SuccessAccentColor.g, SuccessAccentColor.b, 0.88f);
+                return;
+            }
+
+            if (objetivoLabelText != null)
+            {
+                objetivoLabelText.text = usaFases ? ("FASE " + faseAct + " · RESIDUOS") : "RESIDUOS NIVEL 1";
+            }
+
+            bool cumplido = meta > 0 && reciclados >= meta;
             objetivoCountText.text = reciclados + " / " + meta;
             objetivoCountText.color = cumplido ? SuccessBrightColor : AccentGoldColor;
 
@@ -230,21 +450,84 @@ namespace SneakyRecycling.UI
             VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
             if (ctrl != null)
             {
-                ctrl.ActivarAvisoReciclaje(titulo, subtitulo, correcto, duracion);
+                ctrl.ActivarAvisoReciclaje(titulo, subtitulo, correcto ? 1 : 0, duracion);
             }
         }
 
-        private void ActivarAvisoReciclaje(string titulo, string subtitulo, bool correcto, float duracion)
+        /// <summary>
+        /// Muestra una tarjeta en paleta bronce-ámbar estilo César cuando el jugador se acerca a una barrera sellada.
+        /// </summary>
+        public static void MostrarAvisoBarreraSellada(string titulo, string subtitulo, float duracion = 2.9f)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null)
+            {
+                ctrl.ActivarAvisoReciclaje(titulo, subtitulo, 2, duracion);
+            }
+        }
+
+        /// <summary>
+        /// Muestra un destello verde tóxico breve al caer en el agua ácida de la Fase 1.
+        /// </summary>
+        public static void MostrarFlashAcido(float intensidad = 0.75f)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null)
+            {
+                ctrl.intensidadFlashAcido = Mathf.Clamp01(intensidad);
+            }
+        }
+
+        /// <summary>
+        /// Muestra el aviso estilizado al perder 1 vida por caída al agua ácida.
+        /// </summary>
+        public static void MostrarAvisoAcido(int vidasRestantes)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null)
+            {
+                ctrl.ActivarAvisoReciclaje(
+                    "¡CAÍSTE EN EL AGUA ÁCIDA!  -1 VIDA",
+                    "Volviste a la plataforma segura  ·  Vidas restantes: <b>" + vidasRestantes + "</b>",
+                    0,
+                    3.2f
+                );
+            }
+        }
+
+        private void ActualizarFlashAcido()
+        {
+            if (acidFlashImage == null) return;
+            if (intensidadFlashAcido > 0.001f)
+            {
+                intensidadFlashAcido = Mathf.MoveTowards(intensidadFlashAcido, 0f, Time.unscaledDeltaTime * 1.45f);
+            }
+            acidFlashImage.color = new Color(0.24f, 0.94f, 0.20f, intensidadFlashAcido * 0.42f);
+        }
+
+        /// <summary>
+        /// Muestra el banner cinematográfico con el diseño de César al habilitar una nueva fase del mapa.
+        /// </summary>
+        public static void MostrarBannerFaseDesbloqueada(string ceja, string titulo, string subtitulo, bool esFaseFinal = false, float duracion = 5.0f)
+        {
+            VidasHUDController ctrl = AsegurarInstancia(FindFirstObjectByType<MonsterAI>());
+            if (ctrl != null)
+            {
+                ctrl.ActivarBannerFase(ceja, titulo, subtitulo, esFaseFinal, duracion);
+            }
+        }
+
+        private void ActivarAvisoReciclaje(string titulo, string subtitulo, int modoColor, float duracion)
         {
             if (reciclajeGroup == null) return;
 
-            reciclajeUltimoCorrecto = correcto;
+            reciclajeModoColor = modoColor;
             tiempoInicioReciclaje = Time.unscaledTime;
             tiempoFinReciclaje = Time.unscaledTime + duracion;
 
-            Color bg = correcto ? SuccessBgColor : BgDangerColor;
-            Color accent = correcto ? SuccessAccentColor : DangerAccentColor;
-            Color bright = correcto ? SuccessBrightColor : DangerBrightColor;
+            Color bg = modoColor == 1 ? SuccessBgColor : (modoColor == 2 ? WarnBgColor : BgDangerColor);
+            Color accent = modoColor == 1 ? SuccessAccentColor : (modoColor == 2 ? AccentGoldColor : DangerAccentColor);
+            Color bright = modoColor == 1 ? SuccessBrightColor : (modoColor == 2 ? AccentGoldBrightColor : DangerBrightColor);
 
             if (reciclajeBgImage != null) reciclajeBgImage.color = bg;
             if (reciclajeOutlineImage != null)
@@ -286,11 +569,90 @@ namespace SneakyRecycling.UI
             if (mostrar && reciclajeOutlineImage != null)
             {
                 float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5f);
-                Color accent = reciclajeUltimoCorrecto ? SuccessAccentColor : DangerAccentColor;
-                Color bright = reciclajeUltimoCorrecto ? SuccessBrightColor : DangerBrightColor;
+                Color accent = reciclajeModoColor == 1 ? SuccessAccentColor : (reciclajeModoColor == 2 ? AccentGoldColor : DangerAccentColor);
+                Color bright = reciclajeModoColor == 1 ? SuccessBrightColor : (reciclajeModoColor == 2 ? AccentGoldBrightColor : DangerBrightColor);
                 Color oc = Color.Lerp(accent, bright, wave * 0.55f);
                 oc.a = Mathf.Lerp(0.62f, 0.94f, wave);
                 reciclajeOutlineImage.color = oc;
+            }
+        }
+
+        private void ActivarBannerFase(string ceja, string titulo, string subtitulo, bool esFaseFinal, float duracion)
+        {
+            if (faseBannerGroup == null) return;
+
+            faseBannerEsFinal = esFaseFinal;
+            tiempoInicioFaseBanner = Time.unscaledTime;
+            tiempoFinFaseBanner = Time.unscaledTime + Mathf.Max(2.2f, duracion);
+
+            Color bg = esFaseFinal ? PhaseFinalBgColor : PhaseBgColor;
+            Color accent = esFaseFinal ? AccentGoldColor : SuccessAccentColor;
+            Color bright = esFaseFinal ? AccentGoldBrightColor : SuccessBrightColor;
+
+            if (faseBannerBgImage != null) faseBannerBgImage.color = bg;
+            if (faseBannerLeftBarImage != null) faseBannerLeftBarImage.color = accent;
+            if (faseBannerRightBarImage != null) faseBannerRightBarImage.color = accent;
+            if (faseBannerPulseDot != null) faseBannerPulseDot.color = bright;
+
+            if (faseBannerOutlineImage != null)
+            {
+                Color oc = accent;
+                oc.a = 0.88f;
+                faseBannerOutlineImage.color = oc;
+            }
+            if (faseBannerEyebrowText != null)
+            {
+                faseBannerEyebrowText.text = ceja;
+                faseBannerEyebrowText.color = AccentGoldColor;
+            }
+            if (faseBannerTitleText != null)
+            {
+                faseBannerTitleText.text = titulo;
+                faseBannerTitleText.color = bright;
+            }
+            if (faseBannerSubText != null)
+            {
+                faseBannerSubText.text = subtitulo;
+                faseBannerSubText.color = TextPrimaryColor;
+            }
+        }
+
+        private void ActualizarBannerFase(bool ocultarHUD)
+        {
+            if (faseBannerGroup == null) return;
+
+            float restante = tiempoFinFaseBanner - Time.unscaledTime;
+            bool mostrar = !ocultarHUD && restante > 0.01f;
+            float objetivoAlpha = mostrar ? Mathf.Clamp01(restante * 1.35f) : 0f;
+            faseBannerGroup.alpha = Mathf.MoveTowards(faseBannerGroup.alpha, objetivoAlpha, Time.unscaledDeltaTime * (mostrar ? 8.5f : 4.5f));
+
+            if (faseBannerRect != null)
+            {
+                float dt = Mathf.Clamp01((Time.unscaledTime - tiempoInicioFaseBanner) / 0.34f);
+                float ease = 1f - Mathf.Pow(1f - dt, 3f);
+                float yPos = mostrar ? Mathf.Lerp(-74f, -114f, ease) : -96f;
+                faseBannerRect.anchoredPosition = new Vector2(0f, yPos);
+                float sc = mostrar ? Mathf.Lerp(0.94f, 1.0f, ease) : 0.97f;
+                faseBannerRect.localScale = new Vector3(sc, sc, 1f);
+            }
+
+            if (mostrar)
+            {
+                float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4.2f);
+                Color accent = faseBannerEsFinal ? AccentGoldColor : SuccessAccentColor;
+                Color bright = faseBannerEsFinal ? AccentGoldBrightColor : SuccessBrightColor;
+
+                if (faseBannerOutlineImage != null)
+                {
+                    Color oc = Color.Lerp(accent, bright, wave * 0.6f);
+                    oc.a = Mathf.Lerp(0.64f, 0.96f, wave);
+                    faseBannerOutlineImage.color = oc;
+                }
+                if (faseBannerPulseDot != null)
+                {
+                    float s = Mathf.Lerp(0.86f, 1.22f, wave);
+                    faseBannerPulseDot.rectTransform.localScale = new Vector3(s, s, 1f);
+                }
             }
         }
 
@@ -525,6 +887,18 @@ namespace SneakyRecycling.UI
             tiempoPerdidaCorazon = new float[maxVidas];
             for (int i = 0; i < maxVidas; i++) tiempoPerdidaCorazon[i] = -10f;
 
+            // --- 0. OVERLAY DE FLASH VERDE TÓXICO (CAÍDA AL AGUA ÁCIDA) ---
+            GameObject flashObj = new GameObject("HUD_AcidFlash");
+            flashObj.transform.SetParent(parentCanvas, false);
+            RectTransform flashRt = flashObj.AddComponent<RectTransform>();
+            flashRt.anchorMin = Vector2.zero;
+            flashRt.anchorMax = Vector2.one;
+            flashRt.offsetMin = Vector2.zero;
+            flashRt.offsetMax = Vector2.zero;
+            acidFlashImage = flashObj.AddComponent<Image>();
+            acidFlashImage.color = new Color(0.24f, 0.94f, 0.20f, 0f);
+            acidFlashImage.raycastTarget = false;
+
             // --- 1. TARJETA SUPERIOR DERECHA DE VIDAS (espejo de HUD_CornerHint en top-left) ---
             float anchoCorazones = maxVidas * 38f + Mathf.Max(0, maxVidas - 1) * 8f;
             float anchoPanel = Mathf.Max(238f, 118f + anchoCorazones + 22f);
@@ -744,7 +1118,8 @@ namespace SneakyRecycling.UI
                 new Vector2(12f, -13f), new Vector2(-56f, 24f),
                 "Residuo clasificado correctamente  ·  +10 puntos", 14.5f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Left);
 
-            // --- 4. PÍLDORA COMPACTA DE OBJETIVO DE RECICLAJE (RESIDUOS: 0 / 2) BAJO EL HUD DE VIDAS ---
+            // --- 4. PÍLDORA COMPACTA DE OBJETIVO DE LA FASE ACTUAL BAJO EL HUD DE VIDAS ---
+            float anchoObjetivo = Mathf.Max(anchoPanel, 268f);
             GameObject objCard = new GameObject("HUD_ObjetivoReciclaje");
             objCard.transform.SetParent(parentCanvas, false);
             RectTransform objRt = objCard.AddComponent<RectTransform>();
@@ -752,7 +1127,7 @@ namespace SneakyRecycling.UI
             objRt.anchorMax = new Vector2(1f, 1f);
             objRt.pivot = new Vector2(1f, 1f);
             objRt.anchoredPosition = new Vector2(-28f, -96f);
-            objRt.sizeDelta = new Vector2(anchoPanel, 42f);
+            objRt.sizeDelta = new Vector2(anchoObjetivo, 42f);
 
             objetivoGroup = objCard.AddComponent<CanvasGroup>();
             objetivoGroup.interactable = false;
@@ -789,17 +1164,381 @@ namespace SneakyRecycling.UI
             objetivoLeftBarImage.color = AccentGoldColor;
             objetivoLeftBarImage.raycastTarget = false;
 
-            TMP_Text objLbl = CrearTextoTMP("LabelResiduos", objCard.transform,
+            objetivoLabelText = CrearTextoTMP("LabelResiduos", objCard.transform,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(28f, 0f), new Vector2(150f, 24f),
-                "RESIDUOS NIVEL 1", 12.5f, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Left);
-            objLbl.characterSpacing = 2.2f;
+                new Vector2(28f, 0f), new Vector2(174f, 24f),
+                "FASE 1 · RESIDUOS", 12.2f, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Left);
+            objetivoLabelText.characterSpacing = 1.9f;
 
-            int metaInicial = GameManager.Instance != null ? GameManager.Instance.BasurasMetaNivel : 2;
+            int metaInicial = GameManager.Instance != null ? GameManager.Instance.BasurasMetaFase : 2;
             objetivoCountText = CrearTextoTMP("CountResiduos", objCard.transform,
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                new Vector2(-18f, 0f), new Vector2(72f, 24f),
-                "0 / " + metaInicial, 15.5f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Right);
+                new Vector2(-16f, 0f), new Vector2(76f, 24f),
+                "0 / " + metaInicial, 15.0f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Right);
+
+            // --- 4A. TARJETA COMPACTA DE RESISTENCIA / ESTAMINA BAJO EL OBJETIVO (ESTILO CÉSAR) ---
+            GameObject estCard = new GameObject("HUD_Estamina");
+            estCard.transform.SetParent(parentCanvas, false);
+            RectTransform estRt = estCard.AddComponent<RectTransform>();
+            estRt.anchorMin = new Vector2(1f, 1f);
+            estRt.anchorMax = new Vector2(1f, 1f);
+            estRt.pivot = new Vector2(1f, 1f);
+            estRt.anchoredPosition = new Vector2(-28f, -146f);
+            estRt.sizeDelta = new Vector2(anchoObjetivo, 48f);
+
+            estaminaGroup = estCard.AddComponent<CanvasGroup>();
+            estaminaGroup.interactable = false;
+            estaminaGroup.blocksRaycasts = false;
+
+            estaminaBgImage = estCard.AddComponent<Image>();
+            estaminaBgImage.sprite = spriteTarjeta;
+            estaminaBgImage.type = Image.Type.Sliced;
+            estaminaBgImage.color = BgNormalColor;
+            estaminaBgImage.raycastTarget = false;
+
+            GameObject estOut = new GameObject("Outline");
+            estOut.transform.SetParent(estCard.transform, false);
+            RectTransform estOutRt = estOut.AddComponent<RectTransform>();
+            estOutRt.anchorMin = Vector2.zero;
+            estOutRt.anchorMax = Vector2.one;
+            estOutRt.offsetMin = Vector2.zero;
+            estOutRt.offsetMax = Vector2.zero;
+            estaminaOutlineImage = estOut.AddComponent<Image>();
+            estaminaOutlineImage.sprite = spriteBorde;
+            estaminaOutlineImage.type = Image.Type.Sliced;
+            estaminaOutlineImage.color = OutlineBronzeColor;
+            estaminaOutlineImage.raycastTarget = false;
+
+            GameObject estBar = new GameObject("LeftBar");
+            estBar.transform.SetParent(estCard.transform, false);
+            RectTransform estBarRt = estBar.AddComponent<RectTransform>();
+            estBarRt.anchorMin = new Vector2(0f, 0.5f);
+            estBarRt.anchorMax = new Vector2(0f, 0.5f);
+            estBarRt.pivot = new Vector2(0.5f, 0.5f);
+            estBarRt.anchoredPosition = new Vector2(14f, 0f);
+            estBarRt.sizeDelta = new Vector2(4.5f, 28f);
+            estaminaLeftBarImage = estBar.AddComponent<Image>();
+            estaminaLeftBarImage.color = AccentGoldColor;
+            estaminaLeftBarImage.raycastTarget = false;
+
+            TMP_Text estLbl = CrearTextoTMP("LabelEstamina", estCard.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(28f, -7f), new Vector2(145f, 18f),
+                "RESISTENCIA", 11.2f, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Left);
+            estLbl.characterSpacing = 2.4f;
+
+            estaminaPercentText = CrearTextoTMP("PctEstamina", estCard.transform,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-16f, -7f), new Vector2(88f, 18f),
+                "100%", 11.5f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Right);
+
+            anchoBarraEstaminaMax = anchoObjetivo - 44f;
+
+            // Carril oscuro tallado de la barra de estamina
+            GameObject trackObj = new GameObject("TrackEstamina");
+            trackObj.transform.SetParent(estCard.transform, false);
+            RectTransform trackRt = trackObj.AddComponent<RectTransform>();
+            trackRt.anchorMin = new Vector2(0f, 0f);
+            trackRt.anchorMax = new Vector2(0f, 0f);
+            trackRt.pivot = new Vector2(0f, 0f);
+            trackRt.anchoredPosition = new Vector2(28f, 10f);
+            trackRt.sizeDelta = new Vector2(anchoBarraEstaminaMax, 8.5f);
+            Image trackBg = trackObj.AddComponent<Image>();
+            trackBg.color = new Color(0.045f, 0.038f, 0.032f, 0.95f);
+            trackBg.raycastTarget = false;
+
+            // Contorno fino del carril
+            GameObject trackBorder = new GameObject("TrackBorder");
+            trackBorder.transform.SetParent(trackObj.transform, false);
+            RectTransform tbRt = trackBorder.AddComponent<RectTransform>();
+            tbRt.anchorMin = Vector2.zero;
+            tbRt.anchorMax = Vector2.one;
+            tbRt.offsetMin = new Vector2(-1f, -1f);
+            tbRt.offsetMax = new Vector2(1f, 1f);
+            Image tbImg = trackBorder.AddComponent<Image>();
+            tbImg.sprite = spriteBorde;
+            tbImg.type = Image.Type.Sliced;
+            tbImg.color = new Color(0.549f, 0.427f, 0.275f, 0.48f);
+            tbImg.raycastTarget = false;
+
+            // Relleno dorado de la barra de estamina
+            GameObject fillObj = new GameObject("FillEstamina");
+            fillObj.transform.SetParent(trackObj.transform, false);
+            estaminaFillRect = fillObj.AddComponent<RectTransform>();
+            estaminaFillRect.anchorMin = new Vector2(0f, 0f);
+            estaminaFillRect.anchorMax = new Vector2(0f, 1f);
+            estaminaFillRect.pivot = new Vector2(0f, 0.5f);
+            estaminaFillRect.anchoredPosition = Vector2.zero;
+            estaminaFillRect.sizeDelta = new Vector2(anchoBarraEstaminaMax, 0f);
+            estaminaFillImage = fillObj.AddComponent<Image>();
+            estaminaFillImage.color = AccentGoldColor;
+            estaminaFillImage.raycastTarget = false;
+
+            // --- 4C. PROMPT FLOTANTE DE INTERACCIÓN CON PERGAMINO ("[ E ] Leer Pergamino") ---
+            GameObject prObj = new GameObject("HUD_PromptPergamino");
+            prObj.transform.SetParent(parentCanvas, false);
+            RectTransform prRt = prObj.AddComponent<RectTransform>();
+            prRt.anchorMin = new Vector2(0.5f, 0f);
+            prRt.anchorMax = new Vector2(0.5f, 0f);
+            prRt.pivot = new Vector2(0.5f, 0f);
+            prRt.anchoredPosition = new Vector2(0f, 128f);
+            prRt.sizeDelta = new Vector2(330f, 46f);
+
+            promptPergaminoGroup = prObj.AddComponent<CanvasGroup>();
+            promptPergaminoGroup.alpha = 0f;
+            promptPergaminoGroup.interactable = false;
+            promptPergaminoGroup.blocksRaycasts = false;
+
+            Image prBg = prObj.AddComponent<Image>();
+            prBg.sprite = spriteTarjeta;
+            prBg.type = Image.Type.Sliced;
+            prBg.color = BgNormalColor;
+            prBg.raycastTarget = false;
+
+            GameObject prOut = new GameObject("Outline");
+            prOut.transform.SetParent(prObj.transform, false);
+            RectTransform prOutRt = prOut.AddComponent<RectTransform>();
+            prOutRt.anchorMin = Vector2.zero;
+            prOutRt.anchorMax = Vector2.one;
+            prOutRt.offsetMin = Vector2.zero;
+            prOutRt.offsetMax = Vector2.zero;
+            Image prOutImg = prOut.AddComponent<Image>();
+            prOutImg.sprite = spriteBorde;
+            prOutImg.type = Image.Type.Sliced;
+            prOutImg.color = new Color(AccentGoldColor.r, AccentGoldColor.g, AccentGoldColor.b, 0.85f);
+            prOutImg.raycastTarget = false;
+
+            GameObject prBar = new GameObject("LeftBar");
+            prBar.transform.SetParent(prObj.transform, false);
+            RectTransform prBarRt = prBar.AddComponent<RectTransform>();
+            prBarRt.anchorMin = new Vector2(0f, 0.5f);
+            prBarRt.anchorMax = new Vector2(0f, 0.5f);
+            prBarRt.pivot = new Vector2(0.5f, 0.5f);
+            prBarRt.anchoredPosition = new Vector2(13f, 0f);
+            prBarRt.sizeDelta = new Vector2(4.5f, 26f);
+            Image prBarImg = prBar.AddComponent<Image>();
+            prBarImg.color = AccentGoldBrightColor;
+            prBarImg.raycastTarget = false;
+
+            promptPergaminoText = CrearTextoTMP("LabelPrompt", prObj.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(8f, 0f), new Vector2(-36f, 0f),
+                "[ E ]  LEER PERGAMINO", 14.5f, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.Center);
+            promptPergaminoText.characterSpacing = 1.6f;
+
+            // --- 4D. MODAL ILUSTRADO DE LECTURA DE PERGAMINO ANTIGUO ---
+            GameObject mpRoot = new GameObject("HUD_LectorPergamino");
+            mpRoot.transform.SetParent(parentCanvas, false);
+            RectTransform mpRt = mpRoot.AddComponent<RectTransform>();
+            mpRt.anchorMin = Vector2.zero;
+            mpRt.anchorMax = Vector2.one;
+            mpRt.offsetMin = Vector2.zero;
+            mpRt.offsetMax = Vector2.zero;
+
+            modalPergaminoGroup = mpRoot.AddComponent<CanvasGroup>();
+            modalPergaminoGroup.alpha = 0f;
+            modalPergaminoGroup.interactable = false;
+            modalPergaminoGroup.blocksRaycasts = false;
+
+            Image mpDim = mpRoot.AddComponent<Image>();
+            mpDim.color = new Color(0.03f, 0.024f, 0.018f, 0.72f);
+            mpDim.raycastTarget = false;
+
+            // Hoja del pergamino centrada con rodillos de madera superior e inferior
+            GameObject mpCard = new GameObject("HojaPergamino");
+            mpCard.transform.SetParent(mpRoot.transform, false);
+            modalPergaminoCardRect = mpCard.AddComponent<RectTransform>();
+            modalPergaminoCardRect.anchorMin = new Vector2(0.5f, 0.5f);
+            modalPergaminoCardRect.anchorMax = new Vector2(0.5f, 0.5f);
+            modalPergaminoCardRect.sizeDelta = new Vector2(640f, 520f);
+
+            Image mpPaper = mpCard.AddComponent<Image>();
+            mpPaper.sprite = spritePergaminoPapel;
+            mpPaper.color = Color.white;
+            mpPaper.raycastTarget = false;
+
+            // Rodillo superior de madera oscura + remates de bronce
+            CrearRodilloPergaminoUI("RodilloSuperior", mpCard.transform, new Vector2(0f, 260f), 684f, 26f);
+            CrearRodilloPergaminoUI("RodilloInferior", mpCard.transform, new Vector2(0f, -260f), 684f, 26f);
+
+            Color tintaOscura = new Color(0.18f, 0.11f, 0.06f, 1f);
+            Color tintaCarmesi = new Color(0.56f, 0.16f, 0.11f, 1f);
+            Color tintaMedia = new Color(0.28f, 0.19f, 0.11f, 0.96f);
+
+            modalPergaminoCejaText = CrearTextoTMP("CejaPergamino", mpCard.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -46f), new Vector2(520f, 24f),
+                "REGISTRO DEL MUSEO  ·  FASE 01", 13.5f, FontStyles.Bold, tintaCarmesi, TextAlignmentOptions.Center);
+            modalPergaminoCejaText.characterSpacing = 3.2f;
+
+            modalPergaminoTituloText = CrearTextoTMP("TituloPergamino", mpCard.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -78f), new Vector2(540f, 44f),
+                "EL CORREDOR DEL ÁCIDO", 28f, FontStyles.Bold, tintaOscura, TextAlignmentOptions.Center);
+            modalPergaminoTituloText.characterSpacing = 1.6f;
+
+            // Línea divisoria ornamental tinta/bronce
+            GameObject mpDiv = new GameObject("DivisorTinta");
+            mpDiv.transform.SetParent(mpCard.transform, false);
+            RectTransform mpDivRt = mpDiv.AddComponent<RectTransform>();
+            mpDivRt.anchorMin = new Vector2(0.5f, 1f);
+            mpDivRt.anchorMax = new Vector2(0.5f, 1f);
+            mpDivRt.pivot = new Vector2(0.5f, 0.5f);
+            mpDivRt.anchoredPosition = new Vector2(0f, -132f);
+            mpDivRt.sizeDelta = new Vector2(400f, 2f);
+            Image mpDivImg = mpDiv.AddComponent<Image>();
+            mpDivImg.color = new Color(0.45f, 0.30f, 0.16f, 0.65f);
+            mpDivImg.raycastTarget = false;
+
+            modalPergaminoMensajeText = CrearTextoTMP("MensajePergamino", mpCard.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -152f), new Vector2(520f, 136f),
+                "", 16.5f, FontStyles.Italic, tintaMedia, TextAlignmentOptions.Top);
+            modalPergaminoMensajeText.textWrappingMode = TextWrappingModes.Normal;
+
+            // Caja interior sutil de misión / instrucciones claras
+            GameObject mpObjBox = new GameObject("CajaObjetivo");
+            mpObjBox.transform.SetParent(mpCard.transform, false);
+            RectTransform mpObjBoxRt = mpObjBox.AddComponent<RectTransform>();
+            mpObjBoxRt.anchorMin = new Vector2(0.5f, 0f);
+            mpObjBoxRt.anchorMax = new Vector2(0.5f, 0f);
+            mpObjBoxRt.pivot = new Vector2(0.5f, 0f);
+            mpObjBoxRt.anchoredPosition = new Vector2(0f, 94f);
+            mpObjBoxRt.sizeDelta = new Vector2(526f, 126f);
+            Image mpObjBoxBg = mpObjBox.AddComponent<Image>();
+            mpObjBoxBg.sprite = spriteTarjeta;
+            mpObjBoxBg.type = Image.Type.Sliced;
+            mpObjBoxBg.color = new Color(0.32f, 0.22f, 0.12f, 0.16f);
+            mpObjBoxBg.raycastTarget = false;
+
+            modalPergaminoObjetivoText = CrearTextoTMP("ObjetivoPergamino", mpObjBox.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 0f), new Vector2(-34f, -18f),
+                "", 15.5f, FontStyles.Bold, tintaOscura, TextAlignmentOptions.Left);
+            modalPergaminoObjetivoText.textWrappingMode = TextWrappingModes.Normal;
+
+            // Píldora inferior de cierre con el estilo obsidiana-bronce de César
+            GameObject mpFoot = new GameObject("PieCerrarPergamino");
+            mpFoot.transform.SetParent(mpCard.transform, false);
+            RectTransform mpFootRt = mpFoot.AddComponent<RectTransform>();
+            mpFootRt.anchorMin = new Vector2(0.5f, 0f);
+            mpFootRt.anchorMax = new Vector2(0.5f, 0f);
+            mpFootRt.pivot = new Vector2(0.5f, 0f);
+            mpFootRt.anchoredPosition = new Vector2(0f, 32f);
+            mpFootRt.sizeDelta = new Vector2(390f, 38f);
+            Image mpFootBg = mpFoot.AddComponent<Image>();
+            mpFootBg.sprite = spriteTarjeta;
+            mpFootBg.type = Image.Type.Sliced;
+            mpFootBg.color = BgNormalColor;
+            mpFootBg.raycastTarget = false;
+
+            TMP_Text mpFootTxt = CrearTextoTMP("TxtCerrar", mpFoot.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(-24f, 0f),
+                "Pulsa  <color=#F2CE84><b>[ E ]</b></color>  o  <color=#F2CE84><b>[ ESC ]</b></color>  para cerrar",
+                14f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Center);
+
+            // --- 4B. BANNER CINEMATOGRÁFICO DE FASE HABILITADA (ESTILO OFICIAL DE CÉSAR) ---
+            GameObject fbObj = new GameObject("HUD_FaseDesbloqueada");
+            fbObj.transform.SetParent(parentCanvas, false);
+            faseBannerRect = fbObj.AddComponent<RectTransform>();
+            faseBannerRect.anchorMin = new Vector2(0.5f, 1f);
+            faseBannerRect.anchorMax = new Vector2(0.5f, 1f);
+            faseBannerRect.pivot = new Vector2(0.5f, 1f);
+            faseBannerRect.anchoredPosition = new Vector2(0f, -114f);
+            faseBannerRect.sizeDelta = new Vector2(640f, 114f);
+
+            faseBannerGroup = fbObj.AddComponent<CanvasGroup>();
+            faseBannerGroup.alpha = 0f;
+            faseBannerGroup.interactable = false;
+            faseBannerGroup.blocksRaycasts = false;
+
+            faseBannerBgImage = fbObj.AddComponent<Image>();
+            faseBannerBgImage.sprite = spriteTarjeta;
+            faseBannerBgImage.type = Image.Type.Sliced;
+            faseBannerBgImage.color = PhaseBgColor;
+            faseBannerBgImage.raycastTarget = false;
+
+            GameObject fbOut = new GameObject("Outline");
+            fbOut.transform.SetParent(fbObj.transform, false);
+            RectTransform fbOutRt = fbOut.AddComponent<RectTransform>();
+            fbOutRt.anchorMin = Vector2.zero;
+            fbOutRt.anchorMax = Vector2.one;
+            fbOutRt.offsetMin = Vector2.zero;
+            fbOutRt.offsetMax = Vector2.zero;
+            faseBannerOutlineImage = fbOut.AddComponent<Image>();
+            faseBannerOutlineImage.sprite = spriteBorde;
+            faseBannerOutlineImage.type = Image.Type.Sliced;
+            faseBannerOutlineImage.color = SuccessAccentColor;
+            faseBannerOutlineImage.raycastTarget = false;
+
+            GameObject fbLBar = new GameObject("LeftBar");
+            fbLBar.transform.SetParent(fbObj.transform, false);
+            RectTransform fbLBarRt = fbLBar.AddComponent<RectTransform>();
+            fbLBarRt.anchorMin = new Vector2(0f, 0.5f);
+            fbLBarRt.anchorMax = new Vector2(0f, 0.5f);
+            fbLBarRt.pivot = new Vector2(0.5f, 0.5f);
+            fbLBarRt.anchoredPosition = new Vector2(15f, 0f);
+            fbLBarRt.sizeDelta = new Vector2(5.5f, 76f);
+            faseBannerLeftBarImage = fbLBar.AddComponent<Image>();
+            faseBannerLeftBarImage.color = SuccessAccentColor;
+            faseBannerLeftBarImage.raycastTarget = false;
+
+            GameObject fbRBar = new GameObject("RightBar");
+            fbRBar.transform.SetParent(fbObj.transform, false);
+            RectTransform fbRBarRt = fbRBar.AddComponent<RectTransform>();
+            fbRBarRt.anchorMin = new Vector2(1f, 0.5f);
+            fbRBarRt.anchorMax = new Vector2(1f, 0.5f);
+            fbRBarRt.pivot = new Vector2(0.5f, 0.5f);
+            fbRBarRt.anchoredPosition = new Vector2(-15f, 0f);
+            fbRBarRt.sizeDelta = new Vector2(3.0f, 62f);
+            faseBannerRightBarImage = fbRBar.AddComponent<Image>();
+            faseBannerRightBarImage.color = SuccessAccentColor;
+            faseBannerRightBarImage.raycastTarget = false;
+
+            // Punto pulsante ceremonial estilo WaterAlertHUDController
+            GameObject fbDot = new GameObject("PulseDot");
+            fbDot.transform.SetParent(fbObj.transform, false);
+            RectTransform fbDotRt = fbDot.AddComponent<RectTransform>();
+            fbDotRt.anchorMin = new Vector2(0f, 1f);
+            fbDotRt.anchorMax = new Vector2(0f, 1f);
+            fbDotRt.pivot = new Vector2(0.5f, 0.5f);
+            fbDotRt.anchoredPosition = new Vector2(36f, -24f);
+            fbDotRt.sizeDelta = new Vector2(9f, 9f);
+            fbDotRt.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            faseBannerPulseDot = fbDot.AddComponent<Image>();
+            faseBannerPulseDot.color = SuccessBrightColor;
+            faseBannerPulseDot.raycastTarget = false;
+
+            faseBannerEyebrowText = CrearTextoTMP("Eyebrow", fbObj.transform,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -13f), new Vector2(-96f, 22f),
+                "PROGRESO DEL MUSEO  ·  BARRERA DESACTIVADA", 12f, FontStyles.Bold, AccentGoldColor, TextAlignmentOptions.Center);
+            faseBannerEyebrowText.characterSpacing = 3.0f;
+
+            faseBannerTitleText = CrearTextoTMP("Title", fbObj.transform,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 5f), new Vector2(-72f, 36f),
+                "¡FASE 2 HABILITADA!", 26f, FontStyles.Bold, SuccessBrightColor, TextAlignmentOptions.Center);
+            faseBannerTitleText.characterSpacing = 2.0f;
+
+            // Línea divisoria dorada sutil
+            GameObject fbDiv = new GameObject("Divider");
+            fbDiv.transform.SetParent(fbObj.transform, false);
+            RectTransform fbDivRt = fbDiv.AddComponent<RectTransform>();
+            fbDivRt.anchorMin = new Vector2(0.5f, 0.5f);
+            fbDivRt.anchorMax = new Vector2(0.5f, 0.5f);
+            fbDivRt.pivot = new Vector2(0.5f, 0.5f);
+            fbDivRt.anchoredPosition = new Vector2(0f, -16f);
+            fbDivRt.sizeDelta = new Vector2(380f, 1.2f);
+            Image fbDivImg = fbDiv.AddComponent<Image>();
+            fbDivImg.color = new Color(0.847f, 0.659f, 0.357f, 0.40f);
+            fbDivImg.raycastTarget = false;
+
+            faseBannerSubText = CrearTextoTMP("Subtitle", fbObj.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 11f), new Vector2(-72f, 26f),
+                "Paso hacia la nueva zona abierto · Continúa reciclando", 14.2f, FontStyles.Normal, TextPrimaryColor, TextAlignmentOptions.Center);
 
             // --- 5. VENTANA DE VICTORIA DE RESPALDO (solo si la escena no tiene MenuPausaJuegoController) ---
             fallbackWinRoot = new GameObject("HUD_VictoriaFallback");
@@ -1039,6 +1778,120 @@ namespace SneakyRecycling.UI
             float d2 = d2x * d2x + d2y * d2y;
 
             return Mathf.Sqrt(Mathf.Min(d1, d2)) * Mathf.Sign(x - y);
+        }
+
+        private void CrearRodilloPergaminoUI(string nombre, Transform padre, Vector2 pos, float ancho, float alto)
+        {
+            GameObject rod = new GameObject(nombre);
+            rod.transform.SetParent(padre, false);
+            RectTransform rt = rod.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(ancho, alto);
+            Image img = rod.AddComponent<Image>();
+            img.sprite = spriteTarjeta;
+            img.type = Image.Type.Sliced;
+            img.color = new Color(0.24f, 0.14f, 0.08f, 1f);
+            img.raycastTarget = false;
+
+            // Remates dorados de bronce en ambos extremos del rodillo
+            for (int lado = -1; lado <= 1; lado += 2)
+            {
+                GameObject cap = new GameObject("Remate_" + lado);
+                cap.transform.SetParent(rod.transform, false);
+                RectTransform crt = cap.AddComponent<RectTransform>();
+                crt.anchorMin = new Vector2(lado < 0 ? 0f : 1f, 0.5f);
+                crt.anchorMax = new Vector2(lado < 0 ? 0f : 1f, 0.5f);
+                crt.anchoredPosition = new Vector2(lado * 6f, 0f);
+                crt.sizeDelta = new Vector2(22f, alto + 8f);
+                Image cimg = cap.AddComponent<Image>();
+                cimg.sprite = spriteTarjeta;
+                cimg.type = Image.Type.Sliced;
+                cimg.color = AccentGoldColor;
+                cimg.raycastTarget = false;
+            }
+        }
+
+        /// <summary>
+        /// Genera una textura de pergamino envejecido (256x256) con grano de papel antiguo,
+        /// bordes tostados, doble marco ornamental de tinta y sello de lacre carmesí con emblema dorado.
+        /// </summary>
+        private static Sprite CrearSpritePergaminoAntiguo()
+        {
+            const int w = 256;
+            const int h = 256;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            Color cCentro = new Color(0.94f, 0.88f, 0.72f, 1f);
+            Color cBorde = new Color(0.75f, 0.61f, 0.39f, 1f);
+            Color cQuemado = new Color(0.42f, 0.28f, 0.14f, 1f);
+            Color cMarco = new Color(0.45f, 0.29f, 0.14f, 0.78f);
+            Color cLacre = new Color(0.66f, 0.13f, 0.12f, 1f);
+            Color cLacreBrillo = new Color(0.86f, 0.28f, 0.22f, 1f);
+            Color cOro = new Color(0.92f, 0.75f, 0.36f, 1f);
+
+            for (int py = 0; py < h; py++)
+            {
+                float v = (py + 0.5f) / h;
+                for (int px = 0; px < w; px++)
+                {
+                    float u = (px + 0.5f) / w;
+
+                    // Ruido orgánico multicapa de fibra de pergamino
+                    float n1 = Mathf.PerlinNoise(u * 6.5f + 2.1f, v * 6.5f + 4.3f);
+                    float n2 = Mathf.PerlinNoise(u * 22.0f + 9.7f, v * 22.0f + 1.5f);
+                    float dx = (u - 0.5f) * 2f;
+                    float dy = (v - 0.5f) * 2f;
+                    float edge = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy));
+                    float rad = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy) * 0.78f);
+
+                    Color col = Color.Lerp(cCentro, cBorde, Mathf.Clamp01(rad * 0.82f + (n1 - 0.5f) * 0.28f));
+                    col *= (0.94f + n2 * 0.10f);
+
+                    // Oscurecimiento suave en los bordes quemados del pergamino
+                    float quemado = Mathf.SmoothStep(0.88f, 1.0f, edge);
+                    col = Color.Lerp(col, cQuemado, quemado * 0.68f);
+
+                    // Doble marco ornamental de tinta fina
+                    bool marcoExt = (Mathf.Abs(Mathf.Abs(dx) - 0.89f) < 0.009f && Mathf.Abs(dy) <= 0.895f)
+                                 || (Mathf.Abs(Mathf.Abs(dy) - 0.89f) < 0.009f && Mathf.Abs(dx) <= 0.895f);
+                    bool marcoInt = (Mathf.Abs(Mathf.Abs(dx) - 0.855f) < 0.005f && Mathf.Abs(dy) <= 0.86f)
+                                 || (Mathf.Abs(Mathf.Abs(dy) - 0.855f) < 0.005f && Mathf.Abs(dx) <= 0.86f);
+                    if (marcoExt || marcoInt)
+                    {
+                        col = Color.Lerp(col, cMarco, 0.75f);
+                    }
+
+                    // Florituras cuadradas doradas en las 4 esquinas del marco
+                    if (Mathf.Abs(Mathf.Abs(dx) - 0.872f) < 0.022f && Mathf.Abs(Mathf.Abs(dy) - 0.872f) < 0.022f)
+                    {
+                        col = Color.Lerp(col, cOro, 0.70f);
+                    }
+
+                    // Sello de lacre rojo carmesí estampado en la esquina inferior derecha
+                    float sx = (u - 0.84f) * 10.5f;
+                    float sy = (v - 0.13f) * 10.5f;
+                    float sr = Mathf.Sqrt(sx * sx + sy * sy);
+                    float ondaLacre = 0.88f + 0.08f * Mathf.Sin(Mathf.Atan2(sy, sx) * 7f);
+                    if (sr < ondaLacre)
+                    {
+                        float aa = Mathf.Clamp01((ondaLacre - sr) / 0.10f);
+                        Color cl = sr < 0.56f ? cLacreBrillo : cLacre;
+                        if (Mathf.Abs(sr - 0.56f) < 0.08f) cl = Color.Lerp(cl, cOro, 0.75f);
+                        if (sr < 0.24f) cl = Color.Lerp(cl, cOro, 0.65f);
+                        col = Color.Lerp(col, cl, aa);
+                    }
+
+                    col.a = 1f;
+                    tex.SetPixel(px, py, col);
+                }
+            }
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
         }
 
         private static Sprite CrearSpriteRectRedondeado(bool soloBorde)
