@@ -13,13 +13,22 @@ public class PlayerController : MonoBehaviour
     public Transform camaraTransform;
     public float sensibilidadMouse = 180.0f;
 
+    [Header("Asistencia de Plataformas (Anti-Traspaso)")]
+    [Tooltip("Margen breve para saltar justo al dejar el borde de una plataforma.")]
+    public float tiempoCoyote = 0.13f;
+    [Tooltip("Margen breve si pulsas Espacio instantes antes de aterrizar.")]
+    public float tiempoBufferSalto = 0.12f;
+
     private CharacterController controller;
     private Vector3 velocidadVertical;
     private bool estaEnSuelo;
     private float rotacionXCamara = 0f;
+    private float tiempoUltimoSuelo = -10f;
+    private float tiempoUltimoInputSalto = -10f;
 
-    // Variables para plataforma móvil
+    // Seguimiento estable de plataforma móvil
     private Transform plataformaActual;
+    private PlataformaMovil scriptPlataformaActual;
     private Vector3 ultimaPosicionPlataforma;
 
     void Start()
@@ -37,13 +46,16 @@ public class PlayerController : MonoBehaviour
     }
 
     /// <summary>
-    /// Restaura la inclinación vertical/lateral de la cámara al reaparecer tras un screamer.
+    /// Restaura la inclinación vertical/lateral de la cámara y detiene caídas al reaparecer.
     /// </summary>
     public void ResetearRotacionCamara()
     {
         rotacionXCamara = 0f;
         velocidadVertical = Vector3.zero;
         plataformaActual = null;
+        scriptPlataformaActual = null;
+        tiempoUltimoSuelo = -10f;
+        tiempoUltimoInputSalto = -10f;
         if (camaraTransform != null)
         {
             camaraTransform.localRotation = Quaternion.identity;
@@ -54,8 +66,9 @@ public class PlayerController : MonoBehaviour
     {
         if (camaraTransform == null) return;
 
-        float mouseX = Input.GetAxis("Mouse X") * sensibilidadMouse * Time.deltaTime;
-        float mouseY = Input.GetAxis("Mouse Y") * sensibilidadMouse * Time.deltaTime;
+        float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        float mouseX = Input.GetAxis("Mouse X") * sensibilidadMouse * dt;
+        float mouseY = Input.GetAxis("Mouse Y") * sensibilidadMouse * dt;
 
         rotacionXCamara -= mouseY;
         rotacionXCamara = Mathf.Clamp(rotacionXCamara, -80f, 80f);
@@ -66,61 +79,268 @@ public class PlayerController : MonoBehaviour
 
     void ManejarMovimiento()
     {
-        estaEnSuelo = controller.isGrounded;
+        // Limitar dt para que jamás un micro-tirón teletransporte al jugador a través de una plataforma delgada
+        float dt = Mathf.Min(Time.deltaTime, 0.04f);
+        if (dt <= 0f) return;
 
-        if (estaEnSuelo && velocidadVertical.y < 0)
+        // 1. Detectar si hay plataforma sólida bajo los pies ANTES de mover (refuerza controller.isGrounded)
+        bool apoyoDirecto = DetectarSueloBajoPies(0.22f, out RaycastHit hitSueloInicial);
+        estaEnSuelo = controller.isGrounded || (apoyoDirecto && velocidadVertical.y <= 0.2f);
+
+        if (apoyoDirecto && velocidadVertical.y <= 0.2f)
         {
-            velocidadVertical.y = -2f;
+            PlataformaMovil pm = hitSueloInicial.collider.GetComponentInParent<PlataformaMovil>();
+            if (pm != null && plataformaActual != pm.transform)
+            {
+                plataformaActual = pm.transform;
+                scriptPlataformaActual = pm;
+                ultimaPosicionPlataforma = plataformaActual.position;
+            }
+            else if (pm == null && hitSueloInicial.collider.CompareTag("Agua") == false)
+            {
+                plataformaActual = null;
+                scriptPlataformaActual = null;
+            }
         }
 
-        // Si estamos parados sobre una plataforma móvil, nos movemos con ella
+        if (estaEnSuelo)
+        {
+            tiempoUltimoSuelo = Time.time;
+            if (velocidadVertical.y < 0f)
+            {
+                velocidadVertical.y = -2f;
+            }
+        }
+
+        // 2. Arrastre sincronizado sobre plataformas móviles (evita atravesar elevadores ascendentes o perder plataformas descendentes)
+        Vector3 deltaPlataforma = Vector3.zero;
         if (plataformaActual != null)
         {
-            Vector3 movimientoPlataforma = plataformaActual.position - ultimaPosicionPlataforma;
-            controller.Move(movimientoPlataforma);
+            if (scriptPlataformaActual != null)
+            {
+                deltaPlataforma = scriptPlataformaActual.DeltaMovimiento;
+            }
+            else
+            {
+                deltaPlataforma = plataformaActual.position - ultimaPosicionPlataforma;
+            }
             ultimaPosicionPlataforma = plataformaActual.position;
+
+            // Si la plataforma subió, elevar primero al jugador por encima del desplazamiento vertical para que jamás lo atraviese
+            if (deltaPlataforma.sqrMagnitude > 1e-10f)
+            {
+                controller.Move(deltaPlataforma);
+            }
         }
 
-        float x = Input.GetAxis("Horizontal");
-        float z = Input.GetAxis("Vertical");
+        // 3. Input de salto con Coyote Time + Jump Buffer
+        if (Input.GetButtonDown("Jump"))
+        {
+            tiempoUltimoInputSalto = Time.time;
+        }
 
-        float velocidadActual = Input.GetKey(KeyCode.LeftShift) ? velocidadCorrer : velocidadCaminar;
+        bool puedeSaltar = (Time.time - tiempoUltimoSuelo) <= tiempoCoyote;
+        bool quiereSaltar = (Time.time - tiempoUltimoInputSalto) <= tiempoBufferSalto;
+        bool saltoEjecutado = false;
 
-        Vector3 mover = transform.right * x + transform.forward * z;
-        controller.Move(mover * velocidadActual * Time.deltaTime);
-
-        if (Input.GetButtonDown("Jump") && estaEnSuelo)
+        if (quiereSaltar && puedeSaltar)
         {
             velocidadVertical.y = Mathf.Sqrt(fuerzaSalto * -2f * gravedad);
-            plataformaActual = null; // Al saltar nos soltamos de la plataforma
-        }
-
-        velocidadVertical.y += gravedad * Time.deltaTime;
-        controller.Move(velocidadVertical * Time.deltaTime);
-
-        // Si dejamos de tocar el suelo, nos soltamos de la plataforma
-        if (!estaEnSuelo)
-        {
             plataformaActual = null;
+            scriptPlataformaActual = null;
+            tiempoUltimoSuelo = -10f;
+            tiempoUltimoInputSalto = -10f;
+            estaEnSuelo = false;
+            saltoEjecutado = true;
         }
+
+        // 4. Desplazamiento horizontal + vertical con barrido anti-traspaso de plataformas delgadas
+        float x = Input.GetAxis("Horizontal");
+        float z = Input.GetAxis("Vertical");
+        Vector3 inputDir = new Vector3(x, 0f, z);
+        if (inputDir.sqrMagnitude > 1f) inputDir.Normalize();
+
+        float velocidadActual = Input.GetKey(KeyCode.LeftShift) ? velocidadCorrer : velocidadCaminar;
+        Vector3 desplazamientoHorizontal = (transform.right * inputDir.x + transform.forward * inputDir.z) * (velocidadActual * dt);
+
+        velocidadVertical.y += gravedad * dt;
+        // Limitar velocidad terminal para impedir túneles en caídas largas
+        velocidadVertical.y = Mathf.Max(velocidadVertical.y, -18f);
+        float desplazamientoY = velocidadVertical.y * dt;
+
+        // Barrido continuo anti-túnel cuando el jugador cae hacia abajo (evita traspasar plataformas de 0.05m-0.08m)
+        bool aterrizoPorSweep = false;
+        RaycastHit hitAterrizaje = default;
+        if (!saltoEjecutado && desplazamientoY < 0f)
+        {
+            float distCaida = -desplazamientoY;
+            if (BarrerPlataformaEnCaida(desplazamientoHorizontal, distCaida, out hitAterrizaje))
+            {
+                float piesActualY = controller.bounds.min.y;
+                float distRealASuperficie = piesActualY - hitAterrizaje.point.y;
+                if (distRealASuperficie <= distCaida + 0.06f)
+                {
+                    // Colocar suavemente justo sobre la cara superior de la plataforma sin atravesarla jamás
+                    desplazamientoY = -Mathf.Max(0f, distRealASuperficie - 0.008f);
+                    aterrizoPorSweep = true;
+                }
+            }
+        }
+
+        Vector3 desplazamientoTotal = new Vector3(desplazamientoHorizontal.x, desplazamientoY, desplazamientoHorizontal.z);
+        CollisionFlags flags = controller.Move(desplazamientoTotal);
+
+        bool tocoSueloAhora = (flags & CollisionFlags.Below) != 0 || controller.isGrounded || aterrizoPorSweep;
+        if (tocoSueloAhora && !saltoEjecutado && velocidadVertical.y < 0f)
+        {
+            velocidadVertical.y = -2f;
+            estaEnSuelo = true;
+            tiempoUltimoSuelo = Time.time;
+
+            if (aterrizoPorSweep && hitAterrizaje.collider != null)
+            {
+                PlataformaMovil pm = hitAterrizaje.collider.GetComponentInParent<PlataformaMovil>();
+                if (pm != null)
+                {
+                    plataformaActual = pm.transform;
+                    scriptPlataformaActual = pm;
+                    ultimaPosicionPlataforma = plataformaActual.position;
+                }
+            }
+        }
+        else if (!tocoSueloAhora && !saltoEjecutado)
+        {
+            // Verificar con tolerancia si seguimos encima de la plataforma móvil (ej. al bajar Cube 34) antes de soltarnos
+            if (plataformaActual != null)
+            {
+                if (DetectarSueloBajoPies(0.32f, out RaycastHit hitStick)
+                    && hitStick.collider.transform.IsChildOf(plataformaActual))
+                {
+                    float hueco = controller.bounds.min.y - hitStick.point.y;
+                    if (hueco > 0.01f && hueco < 0.30f)
+                    {
+                        controller.Move(new Vector3(0f, -(hueco - 0.005f), 0f));
+                        velocidadVertical.y = -2f;
+                        estaEnSuelo = true;
+                        tiempoUltimoSuelo = Time.time;
+                    }
+                }
+                else
+                {
+                    plataformaActual = null;
+                    scriptPlataformaActual = null;
+                }
+            }
+        }
+
+        // 5. Seguridad extra contra elevadores ascendentes: si una plataforma móvil subió y penetró nuestros pies, sacarnos arriba
+        if (plataformaActual != null && !saltoEjecutado)
+        {
+            Collider colPlat = plataformaActual.GetComponent<Collider>();
+            if (colPlat != null)
+            {
+                Bounds bPlat = colPlat.bounds;
+                Vector3 posJ = transform.position;
+                bool sobreEnXZ = posJ.x >= bPlat.min.x - 0.15f && posJ.x <= bPlat.max.x + 0.15f
+                              && posJ.z >= bPlat.min.z - 0.15f && posJ.z <= bPlat.max.z + 0.15f;
+                if (sobreEnXZ)
+                {
+                    float piesY = controller.bounds.min.y;
+                    if (piesY < bPlat.max.y - 0.005f && piesY > bPlat.min.y - 0.25f)
+                    {
+                        float elevar = (bPlat.max.y - piesY) + 0.01f;
+                        controller.Move(new Vector3(0f, elevar, 0f));
+                    }
+                }
+            }
+        }
+    }
+
+    private bool DetectarSueloBajoPies(float distanciaExtra, out RaycastHit mejorHit)
+    {
+        mejorHit = default;
+        if (controller == null) return false;
+
+        Bounds b = controller.bounds;
+        float radio = Mathf.Clamp(Mathf.Max(b.extents.x, b.extents.z) * 0.9f, 0.08f, 0.28f);
+        Vector3 origen = new Vector3(b.center.x, b.min.y + radio + 0.12f, b.center.z);
+        float largo = 0.12f + distanciaExtra;
+
+        RaycastHit[] hits = Physics.SphereCastAll(origen, radio, Vector3.down, largo, ~0, QueryTriggerInteraction.Ignore);
+        float menorDist = float.MaxValue;
+        bool encontro = false;
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider c = hits[i].collider;
+            if (c == null || c.transform == transform || c.transform.IsChildOf(transform)) continue;
+            if (c.CompareTag("Basura") || c.CompareTag("Agua")) continue;
+            if (hits[i].normal.y < 0.55f) continue;
+
+            if (hits[i].distance < menorDist)
+            {
+                menorDist = hits[i].distance;
+                mejorHit = hits[i];
+                encontro = true;
+            }
+        }
+        return encontro;
+    }
+
+    private bool BarrerPlataformaEnCaida(Vector3 pasoXZ, float distanciaCaida, out RaycastHit mejorHit)
+    {
+        mejorHit = default;
+        if (controller == null) return false;
+
+        Bounds b = controller.bounds;
+        float radio = Mathf.Clamp(Mathf.Max(b.extents.x, b.extents.z) * 0.92f, 0.10f, 0.26f);
+        // Comenzar ligeramente arriba de los pies en la posición XZ proyectada para capturar plataformas finas (0.05m)
+        Vector3 origen = new Vector3(b.center.x + pasoXZ.x, b.min.y + radio + 0.18f, b.center.z + pasoXZ.z);
+        float largo = 0.18f + distanciaCaida + 0.12f;
+
+        RaycastHit[] hits = Physics.SphereCastAll(origen, radio, Vector3.down, largo, ~0, QueryTriggerInteraction.Ignore);
+        float mayorY = float.MinValue;
+        bool encontro = false;
+        float techoValido = b.min.y + 0.24f;
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider c = hits[i].collider;
+            if (c == null || c.transform == transform || c.transform.IsChildOf(transform)) continue;
+            if (c.CompareTag("Basura") || c.CompareTag("Agua")) continue;
+            if (hits[i].normal.y < 0.55f) continue;
+            if (hits[i].point.y > techoValido) continue;
+
+            if (hits[i].point.y > mayorY)
+            {
+                mayorY = hits[i].point.y;
+                mejorHit = hits[i];
+                encontro = true;
+            }
+        }
+        return encontro;
     }
 
     // Detecta automáticamente qué objeto pisa el CharacterController
     void OnControllerColliderHit(ControllerColliderHit hit)
     {
-        // Si lo que pisamos tiene el script PlataformaMovil (y está debajo de los pies)
-        if (hit.normal.y > 0.5f && hit.gameObject.GetComponent<PlataformaMovil>() != null)
+        if (hit.normal.y > 0.5f)
         {
-            if (plataformaActual != hit.transform)
+            PlataformaMovil pm = hit.gameObject.GetComponentInParent<PlataformaMovil>();
+            if (pm != null)
             {
-                plataformaActual = hit.transform;
-                ultimaPosicionPlataforma = plataformaActual.position;
+                if (plataformaActual != pm.transform)
+                {
+                    plataformaActual = pm.transform;
+                    scriptPlataformaActual = pm;
+                    ultimaPosicionPlataforma = plataformaActual.position;
+                }
             }
-        }
-        else if (hit.normal.y > 0.5f)
-        {
-            // Si pisamos cualquier otro suelo normal, soltamos la plataforma
-            plataformaActual = null;
+            else if (!hit.gameObject.CompareTag("Agua"))
+            {
+                plataformaActual = null;
+                scriptPlataformaActual = null;
+            }
         }
     }
 }
